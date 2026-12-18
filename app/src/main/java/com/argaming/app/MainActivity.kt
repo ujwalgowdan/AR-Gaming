@@ -34,6 +34,7 @@ import com.argaming.app.ar.ArenaHud
 import com.argaming.app.core.BallColorModel
 import com.argaming.app.core.CalibrationResult
 import com.argaming.app.core.GameSet
+import com.google.ar.core.ArCoreApk
 import com.argaming.app.ui.*
 
 private enum class Screen { START, PICKER, CALIBRATE, ARENA, SAVED }
@@ -93,6 +94,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun arAvailability(context: android.content.Context): String =
+    try { ArCoreApk.getInstance().checkAvailability(context).name } catch (e: Exception) { "CHECK_FAILED" }
+
 @Composable
 private fun ArenaScreen(
     set: GameSet,
@@ -118,11 +122,15 @@ private fun ArenaScreen(
 
     var hud by remember { mutableStateOf(ArenaHud()) }
     var view by remember { mutableStateOf<ArArenaView?>(null) }
+    val ar = remember { arAvailability(context) }
+    val arOk = ar == "SUPPORTED_INSTALLED"
     LaunchedEffect(view) { view?.onResume() }
     DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {
-        if (granted) {
+        if (granted && !arOk) {
+            CameraFallbackPreview("ARCore reports $ar. The camera works, but placement and ball tracking need Google Play Services for AR.")
+        } else if (granted) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -214,11 +222,15 @@ private fun CalibrationScreen(
     var learned by remember { mutableStateOf<BallColorModel?>(null) }
     var busy by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<ArArenaView?>(null) }
+    val ar = remember { arAvailability(context) }
+    val arOk = ar == "SUPPORTED_INSTALLED"
     LaunchedEffect(view) { view?.onResume() }
     DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {
-        if (granted) {
+        if (granted && !arOk) {
+            CameraFallbackPreview("ARCore reports $ar. The camera works, but placement and ball tracking need Google Play Services for AR.")
+        } else if (granted) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
