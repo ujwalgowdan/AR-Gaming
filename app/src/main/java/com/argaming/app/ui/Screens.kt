@@ -217,3 +217,51 @@ fun SavedTablesScreen(
         PrimaryButton("Set up a new arena", Modifier.width(320.dp), onNew)
     }
 }
+
+@Composable
+fun CalibrationOverlay(
+    status: String,
+    detail: String,
+    learned: Boolean,
+    busy: Boolean,
+    hasSavedBall: Boolean,
+    onLearn: () -> Unit,
+    onContinue: () -> Unit,
+    onUseSaved: () -> Unit
+) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Show the app your ball", color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Hold the ball inside the ring, about a hand away, in good light.",
+                color = Palette.TextDim, fontSize = 15.sp
+            )
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(status, color = if (learned) Palette.Amber else Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(detail, color = Palette.TextDim, fontSize = 14.sp)
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PrimaryButton(if (busy) "Reading the ball" else "Learn my ball", Modifier.width(240.dp)) {
+                    if (!busy) onLearn()
+                }
+                if (hasSavedBall) {
+                    Spacer(Modifier.width(12.dp))
+                    GhostButton("Use last ball", Modifier.width(200.dp), onUseSaved)
+                }
+                if (learned) {
+                    Spacer(Modifier.width(12.dp))
+                    PrimaryButton("Continue", Modifier.width(200.dp), onContinue)
+                }
+            }
+        }
+    }
+}

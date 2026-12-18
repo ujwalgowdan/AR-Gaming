@@ -31,10 +31,12 @@ import androidx.compose.ui.unit.sp as spUnit
 import androidx.compose.ui.viewinterop.AndroidView
 import com.argaming.app.ar.ArArenaView
 import com.argaming.app.ar.ArenaHud
+import com.argaming.app.core.BallColorModel
+import com.argaming.app.core.CalibrationResult
 import com.argaming.app.core.GameSet
 import com.argaming.app.ui.*
 
-private enum class Screen { START, PICKER, ARENA, SAVED }
+private enum class Screen { START, PICKER, CALIBRATE, ARENA, SAVED }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +46,10 @@ class MainActivity : ComponentActivity() {
                 var screen by remember { mutableStateOf(Screen.START) }
                 var set by remember { mutableStateOf(GameSet.TUMBLERS) }
                 val store = remember { ArenaStore(applicationContext) }
+                val ballPrefs = remember { getSharedPreferences("ball", MODE_PRIVATE) }
+                var ballModel by remember {
+                    mutableStateOf(BallColorModel.decode(ballPrefs.getString("model", null)))
+                }
                 var arenas by remember { mutableStateOf(store.load()) }
                 Box(Modifier.fillMaxSize().background(Palette.Ink)) {
                     when (screen) {
@@ -55,10 +61,17 @@ class MainActivity : ComponentActivity() {
                             selected = set,
                             onSelect = { set = it },
                             onBack = { screen = Screen.START },
-                            onContinue = { screen = Screen.ARENA }
+                            onContinue = { screen = Screen.CALIBRATE }
+                        )
+                        Screen.CALIBRATE -> CalibrationScreen(
+                            set = set,
+                            saved = ballModel,
+                            onLearned = { m -> ballModel = m; screen = Screen.ARENA },
+                            onBack = { screen = Screen.PICKER }
                         )
                         Screen.ARENA -> ArenaScreen(
                             set = set,
+                            model = ballModel,
                             onExit = { screen = Screen.PICKER },
                             onRoundOver = { sc, rl ->
                                 store.save(set, sc, rl)
@@ -81,7 +94,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ArenaScreen(set: GameSet, onExit: () -> Unit, onRoundOver: (Int, Int) -> Unit) {
+private fun ArenaScreen(
+    set: GameSet,
+    model: BallColorModel?,
+    onExit: () -> Unit,
+    onRoundOver: (Int, Int) -> Unit
+) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -100,6 +118,8 @@ private fun ArenaScreen(set: GameSet, onExit: () -> Unit, onRoundOver: (Int, Int
 
     var hud by remember { mutableStateOf(ArenaHud()) }
     var view by remember { mutableStateOf<ArArenaView?>(null) }
+    LaunchedEffect(view) { view?.onResume() }
+    DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {
         if (granted) {
@@ -109,6 +129,7 @@ private fun ArenaScreen(set: GameSet, onExit: () -> Unit, onRoundOver: (Int, Int
                     ArArenaView(ctx, set).also {
                         it.onHud = { h -> hud = h }
                         it.onRoundOver = { sc, rl -> onRoundOver(sc, rl) }
+                        it.setBallModel(model)
                         view = it
                     }
                 }
@@ -164,6 +185,101 @@ private fun ArenaScreen(set: GameSet, onExit: () -> Unit, onRoundOver: (Int, Int
                 }
                 Spacer(Modifier.height(12.dp))
                 GhostButton("Back", Modifier.fillMaxWidth(0.5f), onExit)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun CalibrationScreen(
+    set: GameSet,
+    saved: BallColorModel?,
+    onLearned: (BallColorModel) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
+
+    var status by remember { mutableStateOf("Hold the ball in the ring") }
+    var detail by remember { mutableStateOf("") }
+    var learned by remember { mutableStateOf<BallColorModel?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf<ArArenaView?>(null) }
+    LaunchedEffect(view) { view?.onResume() }
+    DisposableEffect(Unit) { onDispose { view?.close() } }
+
+    Box(Modifier.fillMaxSize()) {
+        if (granted) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    ArArenaView(ctx, set).also { view = it }
+                }
+            )
+            Canvas(Modifier.align(Alignment.Center).size(200.dp)) {
+                drawCircle(
+                    color = androidx.compose.ui.graphics.Color(0x99FFB020),
+                    radius = size.minDimension / 2f,
+                    style = Stroke(width = 4f)
+                )
+            }
+            CalibrationOverlay(
+                status = status,
+                detail = detail,
+                learned = learned != null,
+                busy = busy,
+                hasSavedBall = saved != null,
+                onLearn = {
+                    busy = true
+                    status = "Reading the ball"
+                    detail = "Hold still for a second"
+                    view?.startBallCapture { result ->
+                        busy = false
+                        when (result) {
+                            is CalibrationResult.Ok -> {
+                                learned = result.model
+                                status = "Ball learned"
+                                detail = "Colour locked. Tap Continue."
+                                context.getSharedPreferences("ball", android.content.Context.MODE_PRIVATE)
+                                    .edit().putString("model", result.model.encode()).apply()
+                            }
+                            is CalibrationResult.Rejected -> {
+                                status = "Could not read that ball"
+                                detail = when (result.reason.name) {
+                                    "TOO_DARK" -> "Too dark. Move to better light."
+                                    "TOO_BRIGHT" -> "Too bright. Avoid direct light on the ball."
+                                    "NO_COLOUR" -> "That ball looks grey or white. Use one with a clear colour."
+                                    "TOO_CLOSE_TO_BACKGROUND" -> "The ball matches the surface behind it. Hold it against something else."
+                                    else -> "Move closer and fill the ring with the ball."
+                                }
+                            }
+                        }
+                    }
+                },
+                onContinue = { learned?.let(onLearned) },
+                onUseSaved = { saved?.let(onLearned) }
+            )
+        } else {
+            Column(
+                Modifier.fillMaxSize().background(Palette.Ink).padding(48.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Camera access is needed", color = Palette.Text, fontSize = 26.sp)
+                Spacer(Modifier.height(20.dp))
+                PrimaryButton("Allow camera", Modifier.fillMaxWidth(0.4f)) {
+                    launcher.launch(Manifest.permission.CAMERA)
+                }
+                Spacer(Modifier.height(12.dp))
+                GhostButton("Back", Modifier.fillMaxWidth(0.4f), onBack)
             }
         }
     }

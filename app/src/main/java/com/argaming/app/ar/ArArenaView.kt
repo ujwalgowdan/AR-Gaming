@@ -53,6 +53,9 @@ class ArArenaView(context: Context, private val set: GameSet) : GLSurfaceView(co
     var onRoundOver: ((score: Int, rolls: Int) -> Unit)? = null
 
     fun replayLastHit() = queueEvent { renderer.replayHit() }
+    fun startBallCapture(onResult: (CalibrationResult) -> Unit) =
+        queueEvent { renderer.startCapture { r -> post { onResult(r) } } }
+    fun setBallModel(m: BallColorModel?) = queueEvent { renderer.ballModel = m }
     fun resetArena() = queueEvent { renderer.resetTargets() }
 
     init {
@@ -165,6 +168,17 @@ private class ArenaRenderer(
     private var roundOverSent = false
     private var textureNameSet = false
     var unavailable = false
+    var ballModel: BallColorModel? = null
+    private var captureFrames = 0
+    private val ballSamples = ArrayList<YuvSample>()
+    private val bgSamples = ArrayList<YuvSample>()
+    private var captureDone: ((CalibrationResult) -> Unit)? = null
+
+    fun startCapture(onDone: (CalibrationResult) -> Unit) {
+        ballSamples.clear(); bgSamples.clear()
+        captureFrames = 25
+        captureDone = onDone
+    }
 
     // reusable matrices
     private val proj = FloatArray(16)
@@ -348,11 +362,22 @@ private class ArenaRenderer(
             val yb = ByteArray(y.buffer.remaining()); y.buffer.get(yb)
             val ub = ByteArray(u.buffer.remaining()); u.buffer.get(ub)
             val vb = ByteArray(v.buffer.remaining()); v.buffer.get(vb)
+            if (captureFrames > 0) {
+                samplePatch(yb, y.rowStride, y.pixelStride, ub, u.rowStride, u.pixelStride,
+                    vb, v.rowStride, v.pixelStride, image.width, image.height)
+                captureFrames--
+                if (captureFrames == 0) {
+                    val result = BallCalibrator.calibrate(ballSamples, bgSamples)
+                    if (result is CalibrationResult.Ok) ballModel = result.model
+                    captureDone?.invoke(result)
+                    captureDone = null
+                }
+            }
             val det = BlobSegmenter.detect(
                 yb, y.rowStride, y.pixelStride,
                 ub, u.rowStride, u.pixelStride,
                 vb, v.rowStride, v.pixelStride,
-                image.width, image.height, tracker.thresholds, step = 4
+                image.width, image.height, tracker.thresholds, step = 4, model = ballModel
             )
             val tracked = tracker.update(det)
             ballVisible = tracked.canScore && tracked.radiusPx > 0f
@@ -379,6 +404,44 @@ private class ArenaRenderer(
             else if (state == ArenaState.PLAYING && tracked.canScore) message = "Roll the ball across the surface. Looking for a strongly coloured ball."
         } finally {
             image.close()
+        }
+    }
+
+    /** Centre patch plus a ring of the surface behind it, for calibration. */
+    private fun samplePatch(
+        y: ByteArray, yRow: Int, yPix: Int,
+        u: ByteArray, uRow: Int, uPix: Int,
+        v: ByteArray, vRow: Int, vPix: Int,
+        width: Int, height: Int
+    ) {
+        val cx = width / 2
+        val cy = height / 2
+        val rInner = (minOf(width, height) * 0.10f)
+        val rOuter = rInner * 1.7f
+        var yy = (cy - rOuter * 2).toInt().coerceAtLeast(0)
+        val yEnd = (cy + rOuter * 2).toInt().coerceAtMost(height - 1)
+        while (yy <= yEnd) {
+            var xx = (cx - rOuter * 2).toInt().coerceAtLeast(0)
+            val xEnd = (cx + rOuter * 2).toInt().coerceAtMost(width - 1)
+            while (xx <= xEnd) {
+                val dx = (xx - cx).toFloat(); val dy = (yy - cy).toFloat()
+                val d = kotlin.math.sqrt(dx * dx + dy * dy)
+                val inBall = d <= rInner
+                val inRing = d > rInner * 1.25f && d <= rOuter * 1.6f
+                if (inBall || inRing) {
+                    val yi = yy * yRow + xx * yPix
+                    val ui = (yy / 2) * uRow + (xx / 2) * uPix
+                    val vi = (yy / 2) * vRow + (xx / 2) * vPix
+                    if (yi < y.size && ui < u.size && vi < v.size) {
+                        val s = YuvSample(
+                            y[yi].toInt() and 0xFF, u[ui].toInt() and 0xFF, v[vi].toInt() and 0xFF
+                        )
+                        if (inBall) ballSamples.add(s) else bgSamples.add(s)
+                    }
+                }
+                xx += 3
+            }
+            yy += 3
         }
     }
 
