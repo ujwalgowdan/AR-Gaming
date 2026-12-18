@@ -35,7 +35,7 @@ data class ArenaHud(
     val ballSeen: Boolean = false
 )
 
-enum class ArenaState { SCANNING, READY_TO_PLACE, TOO_SMALL, PLAYING }
+enum class ArenaState { SCANNING, READY_TO_PLACE, TOO_SMALL, PLAYING, ROUND_OVER }
 
 /**
  * Live AR arena: camera background, horizontal plane detection, tap to place the set,
@@ -45,9 +45,15 @@ class ArArenaView(context: Context, private val set: GameSet) : GLSurfaceView(co
 
     private var session: Session? = null
     private var installRequested = false
-    private val renderer = ArenaRenderer(context, set) { hud -> post { onHud?.invoke(hud) } }
+    private val renderer = ArenaRenderer(context, set,
+        { hud -> post { onHud?.invoke(hud) } },
+        { sc, rl -> post { onRoundOver?.invoke(sc, rl) } })
 
     var onHud: ((ArenaHud) -> Unit)? = null
+    var onRoundOver: ((score: Int, rolls: Int) -> Unit)? = null
+
+    fun replayLastHit() = queueEvent { renderer.replayHit() }
+    fun resetArena() = queueEvent { renderer.resetTargets() }
 
     init {
         preserveEGLContextOnPause = true
@@ -110,7 +116,8 @@ class ArArenaView(context: Context, private val set: GameSet) : GLSurfaceView(co
 private class ArenaRenderer(
     private val context: Context,
     private val set: GameSet,
-    private val onHud: (ArenaHud) -> Unit
+    private val onHud: (ArenaHud) -> Unit,
+    private val onRoundOver: (Int, Int) -> Unit
 ) : GLSurfaceView.Renderer {
 
     var session: Session? = null
@@ -151,6 +158,11 @@ private class ArenaRenderer(
     private var message = "Move the phone to find a flat surface"
     private var state = ArenaState.SCANNING
     private var lastHudPost = 0L
+    private var rolls = 0
+    private var ballWasVisible = false
+    private var lastSeenAt = 0L
+    private var lastHitIndex = -1
+    private var roundOverSent = false
     private var textureNameSet = false
     var unavailable = false
 
@@ -273,6 +285,13 @@ private class ArenaRenderer(
         }
         drawShards()
 
+        if (state == ArenaState.PLAYING && targets.isNotEmpty() && targets.all { it.down } && !roundOverSent) {
+            roundOverSent = true
+            state = ArenaState.ROUND_OVER
+            message = "Round over. $score of ${set.count} in $rolls rolls."
+            onRoundOver(score, rolls)
+        }
+
         val now = System.currentTimeMillis()
         if (now - lastHudPost > 200) {
             lastHudPost = now
@@ -306,6 +325,9 @@ private class ArenaRenderer(
                     targets.add(Target(x, z, set.targetRadius, set.targetHeight))
                 }
                 score = 0
+                rolls = 0
+                roundOverSent = false
+                lastHitIndex = -1
                 state = ArenaState.PLAYING
                 message = "Roll the ball across the surface. Looking for a strongly coloured ball."
                 return
@@ -349,6 +371,10 @@ private class ArenaRenderer(
                     ballVisible = false
                 }
             }
+            val nowMs = System.currentTimeMillis()
+            if (tracked.canScore && !ballWasVisible && nowMs - lastSeenAt > 500) rolls++
+            if (tracked.canScore) lastSeenAt = nowMs
+            ballWasVisible = tracked.canScore
             if (tracked.state == TrackState.LOST) message = "Lost the ball. Keep it in view."
             else if (state == ArenaState.PLAYING && tracked.canScore) message = "Roll the ball across the surface. Looking for a strongly coloured ball."
         } finally {
@@ -368,8 +394,28 @@ private class ArenaRenderer(
             physics.apply(t, set.style, 1f, 0f)
             score++
             spawnShards(t)
+            lastHitIndex = h.index
             sound?.playBreak(variant = score)
         }
+    }
+
+    fun replayHit() {
+        val idx = lastHitIndex
+        if (idx in targets.indices) {
+            spawnShards(targets[idx])
+            sound?.playBreak(slow = true)
+        }
+    }
+
+    fun resetTargets() {
+        targets.forEach { it.reset() }
+        shards.clear()
+        score = 0
+        rolls = 0
+        roundOverSent = false
+        lastHitIndex = -1
+        state = if (anchor != null) ArenaState.PLAYING else ArenaState.SCANNING
+        message = "Roll the ball across the surface. Looking for a strongly coloured ball."
     }
 
     private fun spawnShards(t: Target) {

@@ -174,12 +174,45 @@ fun RoundOverScreen(set: GameSet, score: Int, rolls: Int, best: Int, onPlayAgain
 }
 
 @Composable
-fun SavedTablesScreen(onResume: (String) -> Unit, onNew: () -> Unit) {
+fun SavedTablesScreen(
+    arenas: List<com.argaming.app.SavedArena>,
+    onResume: (com.argaming.app.SavedArena) -> Unit,
+    onNew: () -> Unit
+) {
     Column(Modifier.fillMaxSize().background(Palette.Ink).padding(horizontal = 44.dp, vertical = 24.dp)) {
         Text("Your arenas", color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Text("Resume where you left off.", color = Palette.TextDim, fontSize = 16.sp)
-        Spacer(Modifier.height(20.dp))
-        Text("No saved arenas yet. Set one up and it will appear here.", color = Palette.TextFaint, fontSize = 15.sp)
+        Spacer(Modifier.height(18.dp))
+        if (arenas.isEmpty()) {
+            Text("No saved arenas yet. Set one up and it will appear here.", color = Palette.TextFaint, fontSize = 15.sp)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (a in arenas) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(Palette.Surface)
+                            .border(1.dp, Palette.Stroke, RoundedCornerShape(20.dp))
+                            .clickable { onResume(a) }
+                            .padding(horizontal = 22.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(a.label, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${a.setOrNull()?.title ?: a.setId}  ·  ${a.score} of ${a.count}  ·  ${a.rolls} rolls",
+                                color = Palette.TextDim, fontSize = 14.sp
+                            )
+                        }
+                        Text("Resume", color = Palette.Amber, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "A saved arena reopens its set and score. The surface has to be found again, because an anchor does not survive the app closing without a cloud anchor key.",
+                color = Palette.TextFaint, fontSize = 13.sp
+            )
+        }
         Spacer(Modifier.weight(1f))
         PrimaryButton("Set up a new arena", Modifier.width(320.dp), onNew)
     }

@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
             ArGamingTheme {
                 var screen by remember { mutableStateOf(Screen.START) }
                 var set by remember { mutableStateOf(GameSet.TUMBLERS) }
+                val store = remember { ArenaStore(applicationContext) }
+                var arenas by remember { mutableStateOf(store.load()) }
                 Box(Modifier.fillMaxSize().background(Palette.Ink)) {
                     when (screen) {
                         Screen.START -> StartScreen(
@@ -55,9 +57,20 @@ class MainActivity : ComponentActivity() {
                             onBack = { screen = Screen.START },
                             onContinue = { screen = Screen.ARENA }
                         )
-                        Screen.ARENA -> ArenaScreen(set = set, onExit = { screen = Screen.PICKER })
+                        Screen.ARENA -> ArenaScreen(
+                            set = set,
+                            onExit = { screen = Screen.PICKER },
+                            onRoundOver = { sc, rl ->
+                                store.save(set, sc, rl)
+                                arenas = store.load()
+                            }
+                        )
                         Screen.SAVED -> SavedTablesScreen(
-                            onResume = { screen = Screen.ARENA },
+                            arenas = arenas,
+                            onResume = { a ->
+                                a.setOrNull()?.let { set = it }
+                                screen = Screen.ARENA
+                            },
                             onNew = { screen = Screen.PICKER }
                         )
                     }
@@ -68,7 +81,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ArenaScreen(set: GameSet, onExit: () -> Unit) {
+private fun ArenaScreen(set: GameSet, onExit: () -> Unit, onRoundOver: (Int, Int) -> Unit) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -95,6 +108,7 @@ private fun ArenaScreen(set: GameSet, onExit: () -> Unit) {
                 factory = { ctx ->
                     ArArenaView(ctx, set).also {
                         it.onHud = { h -> hud = h }
+                        it.onRoundOver = { sc, rl -> onRoundOver(sc, rl) }
                         view = it
                     }
                 }
@@ -117,11 +131,21 @@ private fun ArenaScreen(set: GameSet, onExit: () -> Unit) {
                 score = hud.score,
                 left = hud.left,
                 hint = hud.message,
-                canReplay = false,
-                onReplay = {},
-                onReset = { view?.close(); view = null; onExit() },
+                canReplay = hud.score > 0,
+                onReplay = { view?.replayLastHit() },
+                onReset = { view?.resetArena() },
                 onExit = onExit
             )
+            if (hud.state == com.argaming.app.ar.ArenaState.ROUND_OVER) {
+                RoundOverScreen(
+                    set = set,
+                    score = hud.score,
+                    rolls = 1,
+                    best = hud.score,
+                    onPlayAgain = { view?.resetArena() },
+                    onChangeSet = { view?.close(); view = null; onExit() }
+                )
+            }
         } else {
             Column(
                 Modifier.fillMaxSize().background(Palette.Ink).padding(48.dp),
