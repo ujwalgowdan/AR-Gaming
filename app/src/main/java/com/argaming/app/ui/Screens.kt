@@ -103,7 +103,8 @@ fun GameHud(
     canReplay: Boolean,
     onReplay: () -> Unit,
     onReset: () -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    diag: String = ""
 ) {
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.align(Alignment.TopStart).padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -132,6 +133,13 @@ fun GameHud(
             RoundAction("Reset", onReset)
             Spacer(Modifier.width(12.dp))
             RoundAction(if (canReplay) "0.5x" else "Exit", if (canReplay) onReplay else onExit)
+        }
+        if (diag.isNotEmpty()) {
+            Text(
+                diag, color = Color(0xFF8A7A64), fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
+                    .clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 3.dp)
+            )
         }
         Text(
             hint, color = Palette.Text, fontSize = 16.sp, textAlign = TextAlign.Center,

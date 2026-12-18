@@ -155,7 +155,8 @@ private fun ArenaScreen(
                 canReplay = hud.score > 0,
                 onReplay = { view?.replayLastHit() },
                 onReset = { view?.resetArena() },
-                onExit = onExit
+                onExit = onExit,
+                diag = hud.diag
             )
             if (hud.state == com.argaming.app.ar.ArenaState.ROUND_OVER) {
                 RoundOverScreen(

@@ -32,7 +32,8 @@ data class ArenaHud(
     val score: Int = 0,
     val left: Int = 0,
     val message: String = "Move the phone to find a flat surface",
-    val ballSeen: Boolean = false
+    val ballSeen: Boolean = false,
+    val diag: String = ""
 )
 
 enum class ArenaState { SCANNING, READY_TO_PLACE, TOO_SMALL, PLAYING, ROUND_OVER }
@@ -134,7 +135,6 @@ private class ArenaRenderer(
     private var uAlpha = 0
     private var uShine = 0
     private var bgTex = 0
-    private var bgTransform = 0
     private var bgQuad = 0
 
     private var anchor: Anchor? = null
@@ -173,6 +173,18 @@ private class ArenaRenderer(
     private val ballSamples = ArrayList<YuvSample>()
     private val bgSamples = ArrayList<YuvSample>()
     private var captureDone: ((CalibrationResult) -> Unit)? = null
+    private var updateErrors = 0
+    private var lastUpdateError = ""
+    private var glError = 0
+    private var bgLinkOk = false
+    private var bgDraws = 0
+    private var sessionPresent = false
+
+    private fun diagLine(tracking: String): String {
+        val tex = if (cameraTexture != 0) cameraTexture else -1
+        return "sess=${if (sessionPresent) 1 else 0} track=$tracking tex=$tex gl=${if (bgLinkOk) 1 else 0}" +
+            " draws=$bgDraws err=$glError upd=$updateErrors"
+    }
 
     fun startCapture(onDone: (CalibrationResult) -> Unit) {
         ballSamples.clear(); bgSamples.clear()
@@ -215,8 +227,10 @@ private class ArenaRenderer(
         uAlpha = GLES30.glGetUniformLocation(program, "uAlpha")
         uShine = GLES30.glGetUniformLocation(program, "uShine")
         bgProgram = buildProgram(BG_VERTEX, BG_FRAGMENT)
+        val linkStatus = IntArray(1)
+        android.opengl.GLES20.glGetProgramiv(bgProgram, android.opengl.GLES20.GL_LINK_STATUS, linkStatus, 0)
+        bgLinkOk = linkStatus[0] == android.opengl.GLES20.GL_TRUE
         bgTex = GLES30.glGetUniformLocation(bgProgram, "uTexture")
-        bgTransform = GLES30.glGetUniformLocation(bgProgram, "uTransform")
 
         val tex = IntArray(1)
         GLES30.glGenTextures(1, tex, 0)
@@ -260,6 +274,7 @@ private class ArenaRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        sessionPresent = session != null
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         val s = session ?: return
         if (!textureNameSet && cameraTexture != 0) {
@@ -269,14 +284,21 @@ private class ArenaRenderer(
         val frame: Frame = try {
             s.update()
         } catch (e: Exception) {
+            updateErrors++
+            lastUpdateError = e.message ?: e.javaClass.simpleName
+            postHud(ArenaHud(state, score, set.count - score,
+                "ARCore update failed: $lastUpdateError", false, diagLine("err")))
             return
         }
         if (unavailable) {
             postHud(ArenaHud(ArenaState.SCANNING, 0, 0, "ARCore is not available on this phone", false))
             return
         }
+        val tracking = frame.camera.trackingState.name
         if (frame.camera.trackingState != TrackingState.TRACKING) {
-            postHud(ArenaHud(state, score, set.count - score, "Move the phone slowly to find a surface", false))
+            drawBackground(frame)
+            postHud(ArenaHud(state, score, set.count - score,
+                "Move the phone slowly to find a surface", false, diagLine(tracking)))
             return
         }
 
@@ -310,7 +332,8 @@ private class ArenaRenderer(
         if (now - lastHudPost > 200) {
             lastHudPost = now
             val left = targets.count { !it.down }
-            postHud(ArenaHud(state, score, left, message, ballVisible))
+            postHud(ArenaHud(state, score, left, message, ballVisible,
+                diagLine(if (anchor != null) "anchored" else "ok")))
         }
     }
 
@@ -525,19 +548,38 @@ private class ArenaRenderer(
 
     // ---------- drawing ----------
     private fun drawBackground(frame: Frame) {
-        val quad = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f, 1f)
-        val tex = FloatArray(12)
-        frame.transformCoordinates2d(
-            Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, quad,
-            Coordinates2d.TEXTURE_NORMALIZED, tex
+        val ndc = floatArrayOf(
+            -1f, -1f, 1f, -1f, -1f, 1f,
+            -1f, 1f, 1f, -1f, 1f, 1f
         )
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        val tex = FloatArray(12)
+        try {
+            frame.transformCoordinates2d(
+                Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, ndc,
+                Coordinates2d.TEXTURE_NORMALIZED, tex
+            )
+        } catch (e: Exception) {
+            return
+        }
+        val verts = floatArrayOf(
+            -1f, -1f, 0f, tex[0], tex[1],
+            1f, -1f, 0f, tex[2], tex[3],
+            -1f, 1f, 0f, tex[4], tex[5],
+            -1f, 1f, 0f, tex[4], tex[5],
+            1f, -1f, 0f, tex[2], tex[3],
+            1f, 1f, 0f, tex[10], tex[11]
+        )
+        val fb = FloatBuffer.allocate(verts.size)
+        fb.put(verts); fb.position(0)
         GLES30.glUseProgram(bgProgram)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthMask(false)
+        GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture)
         GLES30.glUniform1i(bgTex, 0)
-        GLES30.glUniformMatrix3fv(bgTransform, 1, false, transformMatrix(tex), 0)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, bgQuad)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, verts.size * 4, fb, GLES30.GL_DYNAMIC_DRAW)
         val posLoc = GLES30.glGetAttribLocation(bgProgram, "aPosition")
         val texLoc = GLES30.glGetAttribLocation(bgProgram, "aTexCoord")
         GLES30.glEnableVertexAttribArray(posLoc)
@@ -547,16 +589,9 @@ private class ArenaRenderer(
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
         GLES30.glDisableVertexAttribArray(posLoc)
         GLES30.glDisableVertexAttribArray(texLoc)
-    }
-
-    /** the four texture coords map a quad, so a 2D affine is enough */
-    private fun transformMatrix(t: FloatArray): FloatArray {
-        // corners: (-1,-1)->t0, (1,-1)->t2, (-1,1)->t4
-        val u0 = t[0]; val v0 = t[1]; val u1 = t[2]; val v1 = t[3]; val u2 = t[4]; val v2 = t[5]
-        val a = (u1 - u0) / 2f; val b = (v1 - v0) / 2f
-        val c = (u2 - u0) / 2f; val d = (v2 - v0) / 2f
-        val tx = u0 + a + c; val ty = v0 + b + d
-        return floatArrayOf(a, b, 0f, c, d, 0f, tx, ty, 1f)
+        GLES30.glDepthMask(true)
+        bgDraws++
+        glError = GLES30.glGetError()
     }
 
     private fun drawTargets() {
@@ -705,12 +740,11 @@ private class ArenaRenderer(
 
         private const val BG_VERTEX = """
             #version 300 es
-            uniform mat3 uTransform;
             in vec3 aPosition;
             in vec2 aTexCoord;
             out vec2 vTex;
             void main() {
-                vTex = (uTransform * vec3(aTexCoord, 1.0)).xy;
+                vTex = aTexCoord;
                 gl_Position = vec4(aPosition, 1.0);
             }
         """
