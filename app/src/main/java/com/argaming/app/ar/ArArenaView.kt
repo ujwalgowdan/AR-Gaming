@@ -181,6 +181,10 @@ private class ArenaRenderer(
     private var captureDone: ((CalibrationResult) -> Unit)? = null
     private var updateErrors = 0
     private var blackFrames = 0
+    private var flashX = 0f
+    private var flashY = 0f
+    private var flashZ = 0f
+    private var flashLife = 0f
     private var lastUpdateError = ""
     private var glError = 0
     private var bgLinkOk = false
@@ -330,6 +334,7 @@ private class ArenaRenderer(
             Matrix.invertM(invAnchor, 0, anchorMatrix, 0)
             drawTargets()
             drawBall()
+            drawFlash()
             stepPhysics()
         }
         drawShards()
@@ -526,17 +531,22 @@ private class ArenaRenderer(
 
     private fun spawnShards(t: Target) {
         shards.clear()
-        repeat(14) { i ->
-            val a = (i / 14f) * Math.PI.toFloat() * 2f
+        val n = 20
+        repeat(n) { i ->
+            val a = (i / n.toFloat()) * Math.PI.toFloat() * 2f
+            val speed = 0.45f + (i % 5) * 0.12f
             shards.add(
                 Shard(
-                    x = t.x, y = t.height * 0.5f, z = t.z,
-                    vx = cos(a) * (0.5f + i * 0.02f), vy = 0.7f + (i % 3) * 0.2f,
-                    vz = sin(a) * (0.5f + i * 0.02f),
-                    life = 1.2f, spin = a
+                    x = t.x, y = t.height * (0.25f + (i % 4) * 0.16f), z = t.z,
+                    vx = cos(a) * speed, vy = 0.55f + (i % 3) * 0.25f,
+                    vz = sin(a) * speed,
+                    life = 1.1f + (i % 4) * 0.08f, spin = a,
+                    size = 0.7f + (i % 5) * 0.18f,
+                    tint = 0.85f + (i % 3) * 0.06f
                 )
             )
         }
+        flashX = t.x; flashY = t.height * 0.5f; flashZ = t.z; flashLife = 0.25f
     }
 
     private fun drawShards() {
@@ -559,10 +569,10 @@ private class ArenaRenderer(
             Matrix.setIdentityM(model, 0)
             Matrix.translateM(model, 0, sh.x, sh.y, sh.z)
             Matrix.rotateM(model, 0, Math.toDegrees(sh.spin.toDouble()).toFloat(), 0f, 1f, 0f)
-            Matrix.scaleM(model, 0, 1f, 1f, 1f)
+            Matrix.scaleM(model, 0, sh.size, sh.size, sh.size)
             Matrix.multiplyMM(tmp, 0, anchorMatrix, 0, model, 0)
             Matrix.multiplyMM(mvp, 0, vp, 0, tmp, 0)
-            drawMesh(shardMesh, mvp, tmp, 0.85f, 0.92f, 1f, (sh.life / 1.2f).coerceIn(0f, 1f), 0.9f)
+            drawMesh(shardMesh, mvp, tmp, 0.85f * sh.tint, 0.93f, 1f, (sh.life / 1.2f).coerceIn(0f, 1f), 1.2f)
         }
     }
 
@@ -635,6 +645,19 @@ private class ArenaRenderer(
                 drawMesh(part.mesh, mvp, tmp, part.r, part.g, part.b, part.a, part.shine)
             }
         }
+    }
+
+    private fun drawFlash() {
+        if (flashLife <= 0f) return
+        flashLife -= 0.016f
+        val a = (flashLife / 0.25f).coerceIn(0f, 1f)
+        Matrix.setIdentityM(model, 0)
+        Matrix.translateM(model, 0, flashX, flashY, flashZ)
+        val sc = 0.06f + 0.05f * (1f - a)
+        Matrix.scaleM(model, 0, sc, sc, sc)
+        Matrix.multiplyMM(tmp, 0, anchorMatrix, 0, model, 0)
+        Matrix.multiplyMM(mvp, 0, vp, 0, tmp, 0)
+        drawMesh(ballMesh, mvp, tmp, 1f, 1f, 1f, a * 0.9f, 0f)
     }
 
     private fun drawBall() {
@@ -762,7 +785,9 @@ private class ArenaRenderer(
     private class Shard(
         var x: Float, var y: Float, var z: Float,
         var vx: Float, var vy: Float, var vz: Float,
-        var life: Float, var spin: Float
+        var life: Float, var spin: Float,
+        var size: Float = 1f,
+        var tint: Float = 1f
     )
 
     companion object {

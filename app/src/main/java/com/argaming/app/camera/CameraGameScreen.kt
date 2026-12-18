@@ -120,6 +120,7 @@ fun CameraGameScreen(
                             .build()
                         analysis.setAnalyzer(ContextCompat.getMainExecutor(ctx)) { proxy ->
                             try {
+                                if (proxy.planes.size < 3) return@setAnalyzer
                                 val planes = proxy.planes
                                 engine.onFrame(
                                     planeBytes(planes[0]), planes[0].rowStride, planes[0].pixelStride,
