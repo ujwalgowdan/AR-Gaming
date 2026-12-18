@@ -126,7 +126,7 @@ fun CameraGameScreen(
                                     planeBytes(planes[0]), planes[0].rowStride, planes[0].pixelStride,
                                     planeBytes(planes[1]), planes[1].rowStride, planes[1].pixelStride,
                                     planeBytes(planes[2]), planes[2].rowStride, planes[2].pixelStride,
-                                    proxy.width, proxy.height,
+                                    proxy.width, proxy.height, proxy.imageInfo.rotationDegrees,
                                     previewView.width.toFloat().coerceAtLeast(1f),
                                     previewView.height.toFloat().coerceAtLeast(1f)
                                 )

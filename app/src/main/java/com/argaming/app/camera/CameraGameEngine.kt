@@ -96,7 +96,7 @@ class CameraGameEngine(val set: GameSet) {
         y: ByteArray, yRow: Int, yPix: Int,
         u: ByteArray, uRow: Int, uPix: Int,
         v: ByteArray, vRow: Int, vPix: Int,
-        imageW: Int, imageH: Int, viewW: Float, viewH: Float
+        imageW: Int, imageH: Int, rotationDegrees: Int, viewW: Float, viewH: Float
     ) {
         if (sampling > 0) {
             samplePatch(y, yRow, yPix, u, uRow, uPix, v, vRow, vPix, imageW, imageH)
@@ -125,12 +125,22 @@ class CameraGameEngine(val set: GameSet) {
             }
             return
         }
-        // map image pixels to view pixels, FILL_CENTER
-        val scale = maxOf(viewW / imageW, viewH / imageH)
-        val offX = (viewW - imageW * scale) / 2f
-        val offY = (viewH - imageH * scale) / 2f
-        val newX = det.u * scale + offX
-        val newY = det.v * scale + offY
+        // rotate the detection into the same space the preview is drawn in, then map to view pixels
+        val dispW = if (rotationDegrees % 180 == 0) imageW else imageH
+        val dispH = if (rotationDegrees % 180 == 0) imageH else imageW
+        val ux: Float
+        val uy: Float
+        when (rotationDegrees) {
+            90 -> { ux = imageH - det.v; uy = det.u }
+            180 -> { ux = imageW - det.u; uy = imageH - det.v }
+            270 -> { ux = det.v; uy = imageW - det.u }
+            else -> { ux = det.u; uy = det.v }
+        }
+        val scale = maxOf(viewW / dispW, viewH / dispH)
+        val offX = (viewW - dispW * scale) / 2f
+        val offY = (viewH - dispH * scale) / 2f
+        val newX = ux * scale + offX
+        val newY = uy * scale + offY
         if (ballSeen) {
             velX = (newX - ballX) * 0.6f + velX * 0.4f
             velY = (newY - ballY) * 0.6f + velY * 0.4f
