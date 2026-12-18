@@ -163,7 +163,11 @@ private fun ArenaScreen(
     LaunchedEffect(arOk) {
         if (arOk) {
             kotlinx.coroutines.delay(3000)
-            if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) onArSilent()
+            if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) {
+                view?.close()
+                view = null
+                onArSilent()
+            }
         }
     }
     var diagOn by remember { mutableStateOf(false) }
@@ -273,7 +277,11 @@ private fun CalibrationScreen(
     var view by remember { mutableStateOf<ArArenaView?>(null) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(3000)
-        if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) onArSilent()
+        if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) {
+            view?.close()
+            view = null
+            onArSilent()
+        }
     }
     val ar = rememberArAvailability()
     val arOk = ar == "SUPPORTED_INSTALLED"
@@ -281,7 +289,11 @@ private fun CalibrationScreen(
     LaunchedEffect(arOk) {
         if (arOk) {
             kotlinx.coroutines.delay(3000)
-            if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) onArSilent()
+            if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) {
+                view?.close()
+                view = null
+                onArSilent()
+            }
         }
     }
     var diagOn by remember { mutableStateOf(false) }
