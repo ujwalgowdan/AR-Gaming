@@ -46,7 +46,7 @@ fun StartScreen(onPlay: () -> Unit, onHowItWorks: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PrimaryButton("Play", Modifier.width(320.dp), onPlay)
                 Spacer(Modifier.width(18.dp))
-                GhostButton("How it works", Modifier.width(240.dp), onHowItWorks)
+                GhostButton("Your arenas", Modifier.width(240.dp), onHowItWorks)
             }
             Spacer(Modifier.height(14.dp))
             Text("Needs ARCore. Any flat surface, and a ball of one clear colour.", color = Palette.TextFaint, fontSize = 14.sp)

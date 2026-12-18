@@ -44,6 +44,9 @@ class CameraGameEngine(val set: GameSet) {
         minRadiusPx = 4f, maxRadiusPx = 260f, minFill = 0.45f
     )
     private var lastBallAt = 0L
+    private var lastSeenAt = 0L
+    private var velX = 0f
+    private var velY = 0f
     private var wasSeen = false
     private var lastHitX = 0f
     private var lastHitY = 0f
@@ -109,18 +112,34 @@ class CameraGameEngine(val set: GameSet) {
         val det: Detection = BlobSegmenter.detect(
             y, yRow, yPix, u, uRow, uPix, v, vRow, vPix, imageW, imageH, thresholds, step = 4, model = model
         ) ?: run {
-            ballSeen = false
-            wasSeen = false
+            // short coast so a dropped frame does not blink the overlay off
+            val since = System.currentTimeMillis() - lastSeenAt
+            if (since < 160 && ballSeen) {
+                ballX += velX
+                ballY += velY
+                velX *= 0.85f
+                velY *= 0.85f
+            } else {
+                ballSeen = false
+                wasSeen = false
+            }
             return
         }
         // map image pixels to view pixels, FILL_CENTER
         val scale = maxOf(viewW / imageW, viewH / imageH)
         val offX = (viewW - imageW * scale) / 2f
         val offY = (viewH - imageH * scale) / 2f
-        ballX = det.u * scale + offX
-        ballY = det.v * scale + offY
+        val newX = det.u * scale + offX
+        val newY = det.v * scale + offY
+        if (ballSeen) {
+            velX = (newX - ballX) * 0.6f + velX * 0.4f
+            velY = (newY - ballY) * 0.6f + velY * 0.4f
+        }
+        ballX = newX
+        ballY = newY
         ballRadius = det.radiusPx * scale
         ballSeen = true
+        lastSeenAt = System.currentTimeMillis()
 
         val now = System.currentTimeMillis()
         if (!wasSeen && now - lastBallAt > 500) rolls++
