@@ -35,6 +35,8 @@ class CameraGameEngine(val set: GameSet) {
     var rolls by mutableStateOf(0)
     var placed by mutableStateOf(false)
     var roundOver by mutableStateOf(false)
+    var flash by mutableStateOf(0f)
+    private var lastHit: ScreenTarget? = null
     var model: BallColorModel? = null
 
     private val thresholds = BallThresholds(
@@ -79,9 +81,11 @@ class CameraGameEngine(val set: GameSet) {
         roundOver = false
     }
 
+    /** Re-runs the last break: shards again, plus a flash, for the 0.5x replay. */
     fun replayHit() {
-        val t = targets.firstOrNull { it.down } ?: return
+        val t = lastHit ?: targets.firstOrNull { it.down } ?: return
         spawnShards(t)
+        flash = 1f
     }
 
     /** Called for every analysis frame. */
@@ -133,6 +137,8 @@ class CameraGameEngine(val set: GameSet) {
             if (!t.down && hypot(ballX - t.x, ballY - t.y) < ballRadius + t.radius * 1.4f) {
                 hitAny = true
                 lastHitX = t.x; lastHitY = t.y
+                lastHit = t
+                flash = 1f
                 score++
                 spawnShards(t)
                 t.copy(down = true, fall = 0f)
@@ -157,6 +163,7 @@ class CameraGameEngine(val set: GameSet) {
     }
 
     fun step(dt: Float) {
+        if (flash > 0f) flash = (flash - dt * 2.4f).coerceAtLeast(0f)
         if (shards.isNotEmpty()) {
             shards = shards.mapNotNull { s ->
                 val life = s.life - dt

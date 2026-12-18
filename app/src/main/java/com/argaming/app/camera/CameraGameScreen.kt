@@ -97,6 +97,9 @@ fun CameraGameScreen(
             lastScore = engine.score
         }
     }
+    LaunchedEffect(engine.ballSeen) {
+        if (engine.ballSeen) sound.startRoll() else sound.stopRoll(withImpact = false)
+    }
     LaunchedEffect(engine.roundOver) {
         if (engine.roundOver) onFinished(engine.score, engine.rolls)
     }
@@ -155,36 +158,13 @@ fun CameraGameScreen(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 for (t in engine.targets) {
-                    if (t.down) continue
-                    val h = t.radius * 3.4f
-                    val w = t.radius * 1.8f
-                    drawOval(
-                        color = Color(0x33000000),
-                        topLeft = Offset(t.x - w * 0.95f, t.y + h * 0.42f),
-                        size = Size(w * 1.9f, h * 0.22f)
-                    )
-                    val body = Path().apply {
-                        moveTo(t.x - w * 0.5f, t.y + h * 0.5f)
-                        lineTo(t.x - w * 0.56f, t.y - h * 0.5f)
-                        lineTo(t.x + w * 0.56f, t.y - h * 0.5f)
-                        lineTo(t.x + w * 0.5f, t.y + h * 0.5f)
-                        close()
-                    }
-                    drawPath(
-                        body,
-                        Brush.verticalGradient(
-                            listOf(Color(0xFFEFF6FA), Color(0xFFAEC5D2), Color(0xFF7B96A7)),
-                            startY = t.y - h * 0.5f, endY = t.y + h * 0.5f
-                        )
-                    )
-                    drawLine(
-                        Color(0xCCFFFFFF), Offset(t.x - w * 0.34f, t.y - h * 0.42f),
-                        Offset(t.x - w * 0.30f, t.y + h * 0.40f), strokeWidth = w * 0.07f
-                    )
-                    drawOval(
-                        color = Color(0xFFF2F8FB),
-                        topLeft = Offset(t.x - w * 0.56f, t.y - h * 0.53f),
-                        size = Size(w * 1.12f, h * 0.10f)
+                    if (!t.down) drawTarget(set, t)
+                }
+                if (engine.flash > 0f) {
+                    drawCircle(
+                        Color(1f, 0.98f, 0.92f, engine.flash * 0.35f),
+                        engine.ballRadius * 4f + 40f * engine.flash,
+                        Offset(engine.ballX, engine.ballY)
                     )
                 }
                 for (s in engine.shards) {
@@ -227,6 +207,10 @@ fun CameraGameScreen(
             }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(18.dp)) {
+            if (engine.score > 0) {
+                SmallButton("0.5x") { engine.replayHit(); sound.playBreak(slow = true) }
+                Spacer(Modifier.width(8.dp))
+            }
             SmallButton("Reset") { engine.reset() }
             Spacer(Modifier.width(8.dp))
             SmallButton("Exit") { onExit() }
