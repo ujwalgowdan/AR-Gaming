@@ -7,6 +7,7 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -27,7 +28,7 @@ import androidx.core.content.ContextCompat
  * real world instead of black. No tracking, no placement: it is a visible camera, nothing more.
  */
 @Composable
-fun CameraFallbackPreview(note: String) {
+fun CameraFallbackPreview(note: String, showInstall: Boolean = false) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -63,6 +64,29 @@ fun CameraFallbackPreview(note: String) {
         ) {
             Text("AR is not available on this phone", color = Color(0xFFFFB020), fontSize = 16.sp)
             Text(note, color = Color(0xFFD8D2C8), fontSize = 13.sp)
+            if (showInstall) {
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFFFFB020))
+                        .clickable {
+                            val intent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("market://details?id=com.google.ar.core")
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try {
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.google.ar.core")
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                ) { Text("Install Google Play Services for AR", color = Color(0xFF1A1206), fontSize = 14.sp) }
+            }
         }
     }
 }

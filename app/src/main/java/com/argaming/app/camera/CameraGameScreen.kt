@@ -1,0 +1,336 @@
+package com.argaming.app.camera
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.argaming.app.audio.SoundPlayer
+import com.argaming.app.core.BallColorModel
+import com.argaming.app.core.CalibrationResult
+import com.argaming.app.core.GameSet
+import com.argaming.app.ui.Palette
+import com.argaming.app.ui.PrimaryButton
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Camera mode: no ARCore, no room tracking. The preview fills the screen, a tap puts the set
+ * where the user tapped, and the ball is tracked by colour in the same camera frames.
+ */
+@Composable
+fun CameraGameScreen(
+    set: GameSet,
+    savedModel: BallColorModel?,
+    onExit: () -> Unit,
+    onFinished: (score: Int, rolls: Int) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+
+    if (!granted) {
+        Column(
+            Modifier.fillMaxSize().background(Palette.Ink).padding(48.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Camera access is needed", color = Palette.Text, fontSize = 24.sp)
+            Spacer(Modifier.height(18.dp))
+            PrimaryButton("Back", Modifier.width(260.dp)) { onExit() }
+        }
+        return
+    }
+
+    val engine = remember(set) { CameraGameEngine(set).apply { model = savedModel } }
+    val sound = remember { SoundPlayer(context) }
+    DisposableEffect(Unit) { onDispose { sound.release() } }
+
+    var started by remember { mutableStateOf(savedModel != null) }
+
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).toFloat().coerceAtMost(0.05f)
+                last = now
+                engine.step(dt)
+            }
+        }
+    }
+
+    var lastScore by remember { mutableStateOf(0) }
+    LaunchedEffect(engine.score) {
+        if (engine.score > lastScore) {
+            sound.playBreak(variant = engine.score)
+            lastScore = engine.score
+        }
+    }
+    LaunchedEffect(engine.roundOver) {
+        if (engine.roundOver) onFinished(engine.score, engine.rolls)
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                val previewView = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+                val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                providerFuture.addListener({
+                    try {
+                        val provider = providerFuture.get()
+                        val preview = Preview.Builder().build()
+                        preview.setSurfaceProvider(previewView.surfaceProvider)
+                        val analysis = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
+                        analysis.setAnalyzer(ContextCompat.getMainExecutor(ctx)) { proxy ->
+                            try {
+                                val planes = proxy.planes
+                                engine.onFrame(
+                                    planeBytes(planes[0]), planes[0].rowStride, planes[0].pixelStride,
+                                    planeBytes(planes[1]), planes[1].rowStride, planes[1].pixelStride,
+                                    planeBytes(planes[2]), planes[2].rowStride, planes[2].pixelStride,
+                                    proxy.width, proxy.height,
+                                    previewView.width.toFloat().coerceAtLeast(1f),
+                                    previewView.height.toFloat().coerceAtLeast(1f)
+                                )
+                            } catch (e: Exception) {
+                                // skip this frame
+                            } finally {
+                                proxy.close()
+                            }
+                        }
+                        provider.unbindAll()
+                        provider.bindToLifecycle(
+                            lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
+                        )
+                    } catch (e: Exception) {
+                        // the note on screen covers the failure
+                    }
+                }, ContextCompat.getMainExecutor(ctx))
+                previewView
+            }
+        )
+
+        Box(
+            Modifier.fillMaxSize().pointerInput(engine.placed) {
+                detectTapGestures { offset ->
+                    if (!engine.placed) {
+                        engine.place(offset.x, offset.y, size.width.toFloat(), size.height.toFloat())
+                    }
+                }
+            }
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                for (t in engine.targets) {
+                    if (t.down) continue
+                    val h = t.radius * 3.4f
+                    val w = t.radius * 1.8f
+                    drawOval(
+                        color = Color(0x33000000),
+                        topLeft = Offset(t.x - w * 0.95f, t.y + h * 0.42f),
+                        size = Size(w * 1.9f, h * 0.22f)
+                    )
+                    val body = Path().apply {
+                        moveTo(t.x - w * 0.5f, t.y + h * 0.5f)
+                        lineTo(t.x - w * 0.56f, t.y - h * 0.5f)
+                        lineTo(t.x + w * 0.56f, t.y - h * 0.5f)
+                        lineTo(t.x + w * 0.5f, t.y + h * 0.5f)
+                        close()
+                    }
+                    drawPath(
+                        body,
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFEFF6FA), Color(0xFFAEC5D2), Color(0xFF7B96A7)),
+                            startY = t.y - h * 0.5f, endY = t.y + h * 0.5f
+                        )
+                    )
+                    drawLine(
+                        Color(0xCCFFFFFF), Offset(t.x - w * 0.34f, t.y - h * 0.42f),
+                        Offset(t.x - w * 0.30f, t.y + h * 0.40f), strokeWidth = w * 0.07f
+                    )
+                    drawOval(
+                        color = Color(0xFFF2F8FB),
+                        topLeft = Offset(t.x - w * 0.56f, t.y - h * 0.53f),
+                        size = Size(w * 1.12f, h * 0.10f)
+                    )
+                }
+                for (s in engine.shards) {
+                    val a = (s.life / 1.1f).coerceIn(0f, 1f)
+                    val r = 13f
+                    val path = Path().apply {
+                        moveTo(s.x + cos(s.rot) * r, s.y + sin(s.rot) * r)
+                        lineTo(s.x + cos(s.rot + 2.1f) * r, s.y + sin(s.rot + 2.1f) * r)
+                        lineTo(s.x + cos(s.rot + 4.2f) * r, s.y + sin(s.rot + 4.2f) * r)
+                        close()
+                    }
+                    drawPath(path, Color(0.85f, 0.94f, 1f, a))
+                }
+                if (engine.ballSeen && engine.ballRadius > 2f) {
+                    drawCircle(Color(0x55FFB020), engine.ballRadius * 1.9f, Offset(engine.ballX, engine.ballY))
+                    drawCircle(Color(0xFFFFB020), engine.ballRadius, Offset(engine.ballX, engine.ballY))
+                    drawCircle(
+                        Color(0xFFFFE2AC), engine.ballRadius * 0.26f,
+                        Offset(engine.ballX - engine.ballRadius * 0.3f, engine.ballY - engine.ballRadius * 0.35f)
+                    )
+                }
+            }
+        }
+
+        Row(Modifier.align(Alignment.TopStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xE61A1611))
+                    .padding(horizontal = 16.dp, vertical = 7.dp)
+            ) {
+                Text("SCORE", color = Palette.TextFaint, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                Text("${engine.score} / ${set.count}", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xE61A1611))
+                    .padding(horizontal = 16.dp, vertical = 7.dp)
+            ) {
+                Text("ROLLS", color = Palette.TextFaint, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                Text("${engine.rolls}", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Row(Modifier.align(Alignment.TopEnd).padding(18.dp)) {
+            SmallButton("Reset") { engine.reset() }
+            Spacer(Modifier.width(8.dp))
+            SmallButton("Exit") { onExit() }
+        }
+
+        Text(
+            "Camera mode: no room tracking, so the set stays where you put it on screen.",
+            color = Color(0xCCBAA88E), fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                .clip(RoundedCornerShape(8.dp)).background(Color(0x99000000))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+
+        if (!engine.placed) {
+            Text(
+                "Tap the screen to place your ${set.title.lowercase()}",
+                color = Palette.Text, fontSize = 16.sp,
+                modifier = Modifier.align(Alignment.Center).padding(bottom = 90.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xCC12100C))
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
+            )
+        }
+
+        if (!started) {
+            CalibrationPrompt(engine = engine, onContinue = { started = true })
+        }
+
+        if (engine.roundOver) {
+            Column(
+                Modifier.align(Alignment.Center).width(420.dp).clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xF21A1611)).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("ROUND OVER", color = Palette.Amber, fontSize = 12.sp, letterSpacing = 2.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("${engine.score} of ${set.count}", color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                Text("in ${engine.rolls} rolls", color = Palette.TextDim, fontSize = 14.sp)
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton("Play again", Modifier.fillMaxWidth()) { engine.reset() }
+                Spacer(Modifier.height(8.dp))
+                SmallButton("Change set") { onExit() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallButton(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xE61A1611))
+            .border(1.dp, Palette.Stroke, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)
+    ) { Text(label, color = Palette.Text, fontSize = 14.sp) }
+}
+
+@Composable
+private fun CalibrationPrompt(engine: CameraGameEngine, onContinue: () -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Hold your ball in the ring and tap Learn") }
+    Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
+        Canvas(Modifier.align(Alignment.Center).size(180.dp)) {
+            drawCircle(Color(0x99FFB020), size.minDimension / 2f, style = Stroke(width = 4f))
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(message, color = Palette.Text, fontSize = 15.sp)
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(if (busy) "Reading the ball" else "Learn my ball", Modifier.width(240.dp)) {
+                if (!busy) {
+                    busy = true
+                    message = "Hold still"
+                    engine.startCalibration()
+                }
+            }
+            if (engine.model != null) {
+                Spacer(Modifier.height(8.dp))
+                SmallButton("Use this ball") { onContinue() }
+            }
+        }
+        LaunchedEffect(engine.calibration) {
+            when (val r = engine.calibration) {
+                is CalibrationResult.Ok -> { busy = false; message = "Ball learned. Tap Use this ball." }
+                is CalibrationResult.Rejected -> {
+                    busy = false
+                    message = when (r.reason.name) {
+                        "TOO_DARK" -> "Too dark. Better light."
+                        "TOO_BRIGHT" -> "Too bright. Avoid direct light."
+                        "NO_COLOUR" -> "That ball looks grey or white."
+                        "TOO_CLOSE_TO_BACKGROUND" -> "Ball matches the background. Hold it against something else."
+                        else -> "Fill the ring with the ball."
+                    }
+                }
+                null -> {}
+            }
+        }
+    }
+}
+
+private fun planeBytes(plane: ImageProxy.PlaneProxy): ByteArray {
+    val buffer = plane.buffer
+    val bytes = ByteArray(buffer.remaining())
+    buffer.rewind()
+    buffer.get(bytes)
+    return bytes
+}

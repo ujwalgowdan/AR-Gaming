@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -37,7 +38,7 @@ import com.argaming.app.core.GameSet
 import com.google.ar.core.ArCoreApk
 import com.argaming.app.ui.*
 
-private enum class Screen { START, PICKER, CALIBRATE, ARENA, SAVED }
+private enum class Screen { START, PICKER, CALIBRATE, ARENA, CAMERA, SAVED }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             ArGamingTheme {
                 var screen by remember { mutableStateOf(Screen.START) }
+                val ar = rememberArAvailability()
+                val arOk = ar == "SUPPORTED_INSTALLED"
                 var set by remember { mutableStateOf(GameSet.TUMBLERS) }
                 val store = remember { ArenaStore(applicationContext) }
                 val ballPrefs = remember { getSharedPreferences("ball", MODE_PRIVATE) }
@@ -62,13 +65,22 @@ class MainActivity : ComponentActivity() {
                             selected = set,
                             onSelect = { set = it },
                             onBack = { screen = Screen.START },
-                            onContinue = { screen = Screen.CALIBRATE }
+                            onContinue = { screen = if (arOk) Screen.CALIBRATE else Screen.CAMERA }
                         )
                         Screen.CALIBRATE -> CalibrationScreen(
                             set = set,
                             saved = ballModel,
                             onLearned = { m -> ballModel = m; screen = Screen.ARENA },
                             onBack = { screen = Screen.PICKER }
+                        )
+                        Screen.CAMERA -> com.argaming.app.camera.CameraGameScreen(
+                            set = set,
+                            savedModel = ballModel,
+                            onExit = { screen = Screen.PICKER },
+                            onFinished = { sc, rl ->
+                                store.save(set, sc, rl)
+                                arenas = store.load()
+                            }
                         )
                         Screen.ARENA -> ArenaScreen(
                             set = set,
@@ -97,6 +109,23 @@ class MainActivity : ComponentActivity() {
 private fun arAvailability(context: android.content.Context): String =
     try { ArCoreApk.getInstance().checkAvailability(context).name } catch (e: Exception) { "CHECK_FAILED" }
 
+/** Re-reads ARCore availability on every resume, so installing ARCore from the Play Store
+ *  switches the app over without a reinstall. */
+@Composable
+private fun rememberArAvailability(): String {
+    val context = LocalContext.current
+    var ar by remember { mutableStateOf(arAvailability(context)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) ar = arAvailability(context)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return ar
+}
+
 @Composable
 private fun ArenaScreen(
     set: GameSet,
@@ -122,14 +151,19 @@ private fun ArenaScreen(
 
     var hud by remember { mutableStateOf(ArenaHud()) }
     var view by remember { mutableStateOf<ArArenaView?>(null) }
-    val ar = remember { arAvailability(context) }
+    val ar = rememberArAvailability()
     val arOk = ar == "SUPPORTED_INSTALLED"
-    LaunchedEffect(view) { view?.onResume() }
+    LaunchedEffect(ar) { if (arOk) view?.onResume() }
     DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {
         if (granted && !arOk) {
-            CameraFallbackPreview("ARCore reports $ar. The camera works, but placement and ball tracking need Google Play Services for AR.")
+            CameraFallbackPreview(
+                note = if (ar == "SUPPORTED_NOT_INSTALLED")
+                    "Install Google Play Services for AR from the Play Store, then come back here. The app switches over by itself."
+                else "ARCore reports $ar, so placement and ball tracking cannot run on this device.",
+                showInstall = ar == "SUPPORTED_NOT_INSTALLED"
+            )
         } else if (granted) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -222,14 +256,19 @@ private fun CalibrationScreen(
     var learned by remember { mutableStateOf<BallColorModel?>(null) }
     var busy by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<ArArenaView?>(null) }
-    val ar = remember { arAvailability(context) }
+    val ar = rememberArAvailability()
     val arOk = ar == "SUPPORTED_INSTALLED"
-    LaunchedEffect(view) { view?.onResume() }
+    LaunchedEffect(ar) { if (arOk) view?.onResume() }
     DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {
         if (granted && !arOk) {
-            CameraFallbackPreview("ARCore reports $ar. The camera works, but placement and ball tracking need Google Play Services for AR.")
+            CameraFallbackPreview(
+                note = if (ar == "SUPPORTED_NOT_INSTALLED")
+                    "Install Google Play Services for AR from the Play Store, then come back here. The app switches over by itself."
+                else "ARCore reports $ar, so placement and ball tracking cannot run on this device.",
+                showInstall = ar == "SUPPORTED_NOT_INSTALLED"
+            )
         } else if (granted) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
