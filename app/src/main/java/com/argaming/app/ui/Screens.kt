@@ -36,10 +36,10 @@ fun StartScreen(onPlay: () -> Unit, onHowItWorks: () -> Unit) {
                 Label("AR Gaming", Palette.TextDim)
             }
             Spacer(Modifier.weight(1f))
-            Text("Turn your table", color = Palette.Text, fontSize = 54.sp, fontWeight = FontWeight.Bold)
+            Text("Turn any surface", color = Palette.Text, fontSize = 54.sp, fontWeight = FontWeight.Bold)
             Text("into an arcade.", color = Palette.Text, fontSize = 54.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
-            Text("Place a set on the table, roll a real ball, and watch it break.",
+            Text("Place a set on any flat surface, roll a real ball, and watch it break.",
                 color = Palette.TextDim, fontSize = 19.sp)
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -48,7 +48,7 @@ fun StartScreen(onPlay: () -> Unit, onHowItWorks: () -> Unit) {
                 GhostButton("How it works", Modifier.width(240.dp), onHowItWorks)
             }
             Spacer(Modifier.height(14.dp))
-            Text("Needs ARCore. Any table, any small orange ball.", color = Palette.TextFaint, fontSize = 14.sp)
+            Text("Needs ARCore. Any flat surface, and a ball of one clear colour.", color = Palette.TextFaint, fontSize = 14.sp)
         }
     }
 }
@@ -163,7 +163,7 @@ fun RoundOverScreen(set: GameSet, score: Int, rolls: Int, best: Int, onPlayAgain
             Text("Cleared in $rolls rolls  ·  best $best", color = Palette.TextDim, fontSize = 15.sp)
             Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Saved to your tables", color = Palette.Text, fontSize = 14.sp)
+                Text("Saved to your arenas", color = Palette.Text, fontSize = 14.sp)
             }
             Spacer(Modifier.height(20.dp))
             PrimaryButton("Play again", Modifier.fillMaxWidth(), onPlayAgain)
@@ -176,11 +176,11 @@ fun RoundOverScreen(set: GameSet, score: Int, rolls: Int, best: Int, onPlayAgain
 @Composable
 fun SavedTablesScreen(onResume: (String) -> Unit, onNew: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Palette.Ink).padding(horizontal = 44.dp, vertical = 24.dp)) {
-        Text("Your tables", color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Text("Your arenas", color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Text("Resume where you left off.", color = Palette.TextDim, fontSize = 16.sp)
         Spacer(Modifier.height(20.dp))
-        Text("No saved tables yet. Set one up and it will appear here.", color = Palette.TextFaint, fontSize = 15.sp)
+        Text("No saved arenas yet. Set one up and it will appear here.", color = Palette.TextFaint, fontSize = 15.sp)
         Spacer(Modifier.weight(1f))
-        PrimaryButton("Set up a new table", Modifier.width(320.dp), onNew)
+        PrimaryButton("Set up a new arena", Modifier.width(320.dp), onNew)
     }
 }

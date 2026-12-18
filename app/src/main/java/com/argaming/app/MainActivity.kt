@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import com.argaming.app.ar.ArArenaView
+import com.argaming.app.ar.ArenaHud
 import com.argaming.app.core.GameSet
 import com.argaming.app.ui.*
 
@@ -32,10 +35,7 @@ class MainActivity : ComponentActivity() {
                             onBack = { screen = Screen.START },
                             onContinue = { screen = Screen.ARENA }
                         )
-                        Screen.ARENA -> ArenaPlaceholder(
-                            set = set,
-                            onExit = { screen = Screen.PICKER }
-                        )
+                        Screen.ARENA -> ArenaScreen(set = set, onExit = { screen = Screen.PICKER })
                         Screen.SAVED -> SavedTablesScreen(
                             onResume = { screen = Screen.ARENA },
                             onNew = { screen = Screen.PICKER }
@@ -47,15 +47,29 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Temporary arena shell: the HUD is real, the camera view is not wired yet. */
 @Composable
-private fun ArenaPlaceholder(set: GameSet, onExit: () -> Unit) {
-    var score by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxSize().background(Palette.Wood)) {
+private fun ArenaScreen(set: GameSet, onExit: () -> Unit) {
+    var hud by remember { mutableStateOf(ArenaHud()) }
+    var view by remember { mutableStateOf<ArArenaView?>(null) }
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                ArArenaView(ctx, set).also {
+                    it.onHud = { h -> hud = h }
+                    view = it
+                }
+            }
+        )
         GameHud(
-            set = set, score = score, left = set.count - score,
-            hint = "Camera view not wired yet",
-            canReplay = false, onReplay = {}, onReset = { score = 0 }, onExit = onExit
+            set = set,
+            score = hud.score,
+            left = hud.left,
+            hint = hud.message,
+            canReplay = false,
+            onReplay = {},
+            onReset = { view?.close(); view = null; onExit() },
+            onExit = onExit
         )
     }
 }

@@ -11,10 +11,12 @@ import kotlin.math.sqrt
  * changed at runtime from the debug overlay while tuning on a real table.
  */
 data class BallThresholds(
-    val minV: Int = 158,      // red difference: orange is high
-    val maxU: Int = 118,      // blue difference: orange is low
-    val minY: Int = 60,       // not too dark
-    val maxY: Int = 235,      // not blown out
+    val minY: Int = 60,
+    val maxY: Int = 235,
+    val minU: Int = 0,
+    val maxU: Int = 118,
+    val minV: Int = 158,
+    val maxV: Int = 255,
     val minRadiusPx: Float = 5f,
     val maxRadiusPx: Float = 220f,
     val minFill: Float = 0.55f // blob area vs its bounding circle
@@ -123,7 +125,8 @@ object BlobSegmenter {
         v: ByteArray, vRowStride: Int, vPixelStride: Int,
         width: Int, height: Int,
         thresholds: BallThresholds,
-        step: Int = 4
+        step: Int = 4,
+        model: BallColorModel? = null
     ): Detection? {
         var sumX = 0.0
         var sumY = 0.0
@@ -141,9 +144,11 @@ object BlobSegmenter {
                     val yv = y[yIdx].toInt() and 0xFF
                     val uv = u[uIdx].toInt() and 0xFF
                     val vv = v[vIdx].toInt() and 0xFF
-                    if (vv >= thresholds.minV && uv <= thresholds.maxU &&
-                        yv >= thresholds.minY && yv <= thresholds.maxY
-                    ) {
+                    val hit = if (model != null) model.matches(yv, uv, vv) else
+                        vv in thresholds.minV..thresholds.maxV &&
+                            uv in thresholds.minU..thresholds.maxU &&
+                            yv in thresholds.minY..thresholds.maxY
+                    if (hit) {
                         sumX += xx; sumY += yy; count++
                         if (xx < minX) minX = xx
                         if (xx > maxX) maxX = xx

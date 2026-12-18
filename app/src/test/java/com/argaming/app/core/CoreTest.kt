@@ -147,3 +147,18 @@ class GameSetTest {
         }
     }
 }
+
+class SurfaceFitTest {
+    @Test
+    fun a_small_surface_is_rejected_and_a_big_one_accepted() {
+        val need = SurfaceFit.requiredRadius(GameSet.PINS)
+        assertTrue(need > 0.2f)
+        assertTrue(SurfaceFit.fits(GameSet.PINS, 1.0f, 1.0f))
+        assertTrue(!SurfaceFit.fits(GameSet.PINS, need * 0.5f, need * 0.5f))
+    }
+
+    @Test
+    fun pins_need_more_room_than_tumblers() {
+        assertTrue(SurfaceFit.requiredRadius(GameSet.PINS) > SurfaceFit.requiredRadius(GameSet.TUMBLERS))
+    }
+}

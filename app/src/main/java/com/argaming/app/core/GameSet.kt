@@ -41,3 +41,21 @@ enum class GameSet(
         BOTTLES -> listOf(-0.12f to 0.0f, 0f to 0.05f, 0.12f to 0.0f)
     }
 }
+
+/**
+ * Whether a detected surface is big enough for a set. The set is laid out around the tap
+ * point, so the surface has to reach the furthest target plus a little room to roll.
+ */
+object SurfaceFit {
+    /** radius the set needs, in metres, from the placement point */
+    fun requiredRadius(set: GameSet): Float {
+        val furthest = set.layout().maxOfOrNull { kotlin.math.hypot(it.first, it.second) } ?: 0f
+        return furthest + set.targetRadius + 0.16f
+    }
+
+    /** plane extents from ARCore are half-extents; keep a margin so nothing hangs off an edge */
+    fun fits(set: GameSet, planeHalfExtentX: Float, planeHalfExtentZ: Float): Boolean {
+        val need = requiredRadius(set)
+        return planeHalfExtentX >= need && planeHalfExtentZ >= need
+    }
+}
