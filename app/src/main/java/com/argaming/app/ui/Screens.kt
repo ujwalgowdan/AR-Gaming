@@ -1,6 +1,7 @@
 package com.argaming.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -104,7 +105,8 @@ fun GameHud(
     onReplay: () -> Unit,
     onReset: () -> Unit,
     onExit: () -> Unit,
-    diag: String = ""
+    diag: String = "",
+    onToggleDiag: () -> Unit = {}
 ) {
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.align(Alignment.TopStart).padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -134,6 +136,13 @@ fun GameHud(
             Spacer(Modifier.width(12.dp))
             RoundAction(if (canReplay) "0.5x" else "Exit", if (canReplay) onReplay else onExit)
         }
+        Text(
+            if (diag.isEmpty()) "i" else "x",
+            color = Color(0x66BAA88E), fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 34.dp)
+                .clip(RoundedCornerShape(6.dp)).background(Color(0x66000000))
+                .clickable(onClick = onToggleDiag).padding(horizontal = 7.dp, vertical = 2.dp)
+        )
         if (diag.isNotEmpty()) {
             Text(
                 diag, color = Color(0xFF8A7A64), fontSize = 11.sp,

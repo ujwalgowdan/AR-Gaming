@@ -163,9 +163,10 @@ private fun ArenaScreen(
     LaunchedEffect(arOk) {
         if (arOk) {
             kotlinx.coroutines.delay(3000)
-            if ((view?.framesDrawn ?: 0) == 0) onArSilent()
+            if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) onArSilent()
         }
     }
+    var diagOn by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {
@@ -210,7 +211,8 @@ private fun ArenaScreen(
                 onReplay = { view?.replayLastHit() },
                 onReset = { view?.resetArena() },
                 onExit = onExit,
-                diag = hud.diag
+                diag = if (diagOn) hud.diag else "",
+                onToggleDiag = { diagOn = !diagOn }
             )
             if (hud.state == com.argaming.app.ar.ArenaState.ROUND_OVER) {
                 RoundOverScreen(
@@ -271,7 +273,7 @@ private fun CalibrationScreen(
     var view by remember { mutableStateOf<ArArenaView?>(null) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(3000)
-        if ((view?.framesDrawn ?: 0) == 0) onArSilent()
+        if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) onArSilent()
     }
     val ar = rememberArAvailability()
     val arOk = ar == "SUPPORTED_INSTALLED"
@@ -279,9 +281,10 @@ private fun CalibrationScreen(
     LaunchedEffect(arOk) {
         if (arOk) {
             kotlinx.coroutines.delay(3000)
-            if ((view?.framesDrawn ?: 0) == 0) onArSilent()
+            if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) onArSilent()
         }
     }
+    var diagOn by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {

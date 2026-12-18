@@ -49,10 +49,12 @@ class ArArenaView(context: Context, private val set: GameSet) : GLSurfaceView(co
     private val renderer = ArenaRenderer(context, set,
         { hud -> post { onHud?.invoke(hud) } },
         { sc, rl -> post { onRoundOver?.invoke(sc, rl) } },
-        { framesDrawn++ })
+        { framesDrawn++ }) { black -> cameraLooksBlack = black }
 
     var onHud: ((ArenaHud) -> Unit)? = null
     @Volatile var framesDrawn = 0
+    /** true when the camera feed is arriving but is effectively black */
+    @Volatile var cameraLooksBlack = false
     var onRoundOver: ((score: Int, rolls: Int) -> Unit)? = null
 
     fun replayLastHit() = queueEvent { renderer.replayHit() }
@@ -124,7 +126,8 @@ private class ArenaRenderer(
     private val set: GameSet,
     private val onHud: (ArenaHud) -> Unit,
     private val onRoundOver: (Int, Int) -> Unit,
-    private val onFrameDrawn: () -> Unit
+    private val onFrameDrawn: () -> Unit,
+    private val onLuma: (Boolean) -> Unit
 ) : GLSurfaceView.Renderer {
 
     var session: Session? = null
@@ -177,16 +180,21 @@ private class ArenaRenderer(
     private val bgSamples = ArrayList<YuvSample>()
     private var captureDone: ((CalibrationResult) -> Unit)? = null
     private var updateErrors = 0
+    private var blackFrames = 0
     private var lastUpdateError = ""
     private var glError = 0
     private var bgLinkOk = false
     private var bgDraws = 0
     private var sessionPresent = false
 
+    private fun noteLuma(black: Boolean) {
+        blackFrames = if (black) blackFrames + 1 else 0
+    }
+
     private fun diagLine(tracking: String): String {
         val tex = if (cameraTexture != 0) cameraTexture else -1
         return "sess=${if (sessionPresent) 1 else 0} track=$tracking tex=$tex gl=${if (bgLinkOk) 1 else 0}" +
-            " draws=$bgDraws err=$glError upd=$updateErrors"
+            " draws=$bgDraws err=$glError upd=$updateErrors dark=${if (blackFrames > 2) 1 else 0}"
     }
 
     fun startCapture(onDone: (CalibrationResult) -> Unit) {
@@ -388,6 +396,13 @@ private class ArenaRenderer(
             val yb = ByteArray(y.buffer.remaining()); y.buffer.get(yb)
             val ub = ByteArray(u.buffer.remaining()); u.buffer.get(ub)
             val vb = ByteArray(v.buffer.remaining()); v.buffer.get(vb)
+            var sum = 0L
+            var n = 0
+            var i = 0
+            while (i < yb.size) { sum += (yb[i].toInt() and 0xFF); n++; i += 64 }
+            val meanLuma = if (n > 0) sum / n else 0L
+            onLuma(meanLuma < 6)
+            noteLuma(meanLuma < 6)
             if (captureFrames > 0) {
                 samplePatch(yb, y.rowStride, y.pixelStride, ub, u.rowStride, u.pixelStride,
                     vb, v.rowStride, v.pixelStride, image.width, image.height)
