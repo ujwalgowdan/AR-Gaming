@@ -287,11 +287,23 @@ private class ArenaRenderer(
             (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager)
                 .defaultDisplay.rotation
         } catch (e: Exception) { 0 }
+        lastRotation = rotation
         session?.setDisplayGeometry(rotation, width, height)
     }
 
+    private var lastRotation = -1
+
     override fun onDrawFrame(gl: GL10?) {
         sessionPresent = session != null
+        val rot = try {
+            @Suppress("DEPRECATION")
+            (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager)
+                .defaultDisplay.rotation
+        } catch (e: Exception) { -1 }
+        if (rot != -1 && rot != lastRotation && viewportW > 1 && viewportH > 1) {
+            lastRotation = rot
+            session?.setDisplayGeometry(rot, viewportW, viewportH)
+        }
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         val s = session ?: return
         if (!textureNameSet && cameraTexture != 0) {

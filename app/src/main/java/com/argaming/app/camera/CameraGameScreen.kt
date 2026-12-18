@@ -57,17 +57,46 @@ fun CameraGameScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-        PackageManager.PERMISSION_GRANTED
+    fun hasCamera(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
 
-    if (!granted) {
+    var granted by remember { mutableStateOf(hasCamera()) }
+    var cameraFailed by remember { mutableStateOf(false) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { ok -> granted = ok }
+    LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
+    // re-check after a trip to Settings, so granting later does not need a restart
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = hasCamera()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (!granted || cameraFailed) {
         Column(
             Modifier.fillMaxSize().background(Palette.Ink).padding(48.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Camera access is needed", color = Palette.Text, fontSize = 24.sp)
+            Text(
+                if (cameraFailed) "No usable camera on this phone" else "Camera access is needed",
+                color = Palette.Text, fontSize = 24.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                if (cameraFailed) "The game needs a camera it can open."
+                else "The game finds the surface and the ball through the camera.",
+                color = Palette.TextDim, fontSize = 15.sp
+            )
             Spacer(Modifier.height(18.dp))
+            if (!cameraFailed) {
+                PrimaryButton("Allow camera", Modifier.width(260.dp)) { launcher.launch(Manifest.permission.CAMERA) }
+                Spacer(Modifier.height(10.dp))
+            }
             PrimaryButton("Back", Modifier.width(260.dp)) { onExit() }
         }
         return
@@ -137,11 +166,20 @@ fun CameraGameScreen(
                             }
                         }
                         provider.unbindAll()
-                        provider.bindToLifecycle(
-                            lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
-                        )
+                        var bound = false
+                        for (selector in listOf(
+                            CameraSelector.DEFAULT_BACK_CAMERA,
+                            CameraSelector.DEFAULT_FRONT_CAMERA
+                        )) {
+                            if (provider.hasCamera(selector)) {
+                                provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+                                bound = true
+                                break
+                            }
+                        }
+                        if (!bound) cameraFailed = true
                     } catch (e: Exception) {
-                        // the note on screen covers the failure
+                        cameraFailed = true
                     }
                 }, ContextCompat.getMainExecutor(ctx))
                 previewView

@@ -154,6 +154,17 @@ private fun ArenaScreen(
     LaunchedEffect(Unit) {
         if (!granted && !asked) launcher.launch(Manifest.permission.CAMERA)
     }
+    val arenaOwner = LocalLifecycleOwner.current
+    DisposableEffect(arenaOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+            }
+        }
+        arenaOwner.lifecycle.addObserver(observer)
+        onDispose { arenaOwner.lifecycle.removeObserver(observer) }
+    }
 
     var hud by remember { mutableStateOf(ArenaHud()) }
     var view by remember { mutableStateOf<ArArenaView?>(null) }
@@ -275,6 +286,21 @@ private fun CalibrationScreen(
     var learned by remember { mutableStateOf<BallColorModel?>(null) }
     var busy by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<ArArenaView?>(null) }
+    val calOwner = LocalLifecycleOwner.current
+    DisposableEffect(calOwner, view) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> view?.onResume()
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> view?.onPause()
+                else -> {}
+            }
+        }
+        calOwner.lifecycle.addObserver(observer)
+        onDispose {
+            calOwner.lifecycle.removeObserver(observer)
+            view?.close()
+        }
+    }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(3000)
         if ((view?.framesDrawn ?: 0) == 0 || view?.cameraLooksBlack == true) {
