@@ -73,6 +73,7 @@ class ArArenaView(context: Context, private val set: GameSet) : GLSurfaceView(co
                 renderer.session = s
             } catch (e: Exception) {
                 installRequested = true
+                renderer.unavailable = true
             }
         }
         try {
@@ -150,6 +151,8 @@ private class ArenaRenderer(
     private var message = "Move the phone to find a flat surface"
     private var state = ArenaState.SCANNING
     private var lastHudPost = 0L
+    private var textureNameSet = false
+    var unavailable = false
 
     // reusable matrices
     private val proj = FloatArray(16)
@@ -222,15 +225,28 @@ private class ArenaRenderer(
         viewportW = width
         viewportH = height
         GLES30.glViewport(0, 0, width, height)
-        session?.setDisplayGeometry(0, width, height)
+        val rotation = try {
+            @Suppress("DEPRECATION")
+            (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager)
+                .defaultDisplay.rotation
+        } catch (e: Exception) { 0 }
+        session?.setDisplayGeometry(rotation, width, height)
     }
 
     override fun onDrawFrame(gl: GL10?) {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         val s = session ?: return
+        if (!textureNameSet && cameraTexture != 0) {
+            s.setCameraTextureName(cameraTexture)
+            textureNameSet = true
+        }
         val frame: Frame = try {
             s.update()
         } catch (e: Exception) {
+            return
+        }
+        if (unavailable) {
+            postHud(ArenaHud(ArenaState.SCANNING, 0, 0, "ARCore is not available on this phone", false))
             return
         }
         if (frame.camera.trackingState != TrackingState.TRACKING) {
@@ -291,7 +307,7 @@ private class ArenaRenderer(
                 }
                 score = 0
                 state = ArenaState.PLAYING
-                message = "Roll the ball across the surface"
+                message = "Roll the ball across the surface. Looking for a strongly coloured ball."
                 return
             }
         }
@@ -334,7 +350,7 @@ private class ArenaRenderer(
                 }
             }
             if (tracked.state == TrackState.LOST) message = "Lost the ball. Keep it in view."
-            else if (state == ArenaState.PLAYING && tracked.canScore) message = "Roll the ball across the surface"
+            else if (state == ArenaState.PLAYING && tracked.canScore) message = "Roll the ball across the surface. Looking for a strongly coloured ball."
         } finally {
             image.close()
         }
@@ -465,6 +481,7 @@ private class ArenaRenderer(
 
     private fun drawMesh(mesh: FloatArray, mvpM: FloatArray, modelM: FloatArray, r: Float, g: Float, b: Float, a: Float, shine: Float) {
         if (mesh.isEmpty()) return
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
         val fb = FloatBuffer.allocate(mesh.size)
         fb.put(mesh); fb.position(0)
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, mesh.size * 4, fb, GLES30.GL_STREAM_DRAW)
