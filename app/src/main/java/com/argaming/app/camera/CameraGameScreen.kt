@@ -107,6 +107,14 @@ fun CameraGameScreen(
     DisposableEffect(Unit) { onDispose { sound.release() } }
 
     var started by remember { mutableStateOf(savedModel != null) }
+    var showRollHint by remember { mutableStateOf(false) }
+    LaunchedEffect(engine.placed) {
+        if (engine.placed) {
+            showRollHint = true
+            kotlinx.coroutines.delay(4500)
+            showRollHint = false
+        }
+    }
 
     LaunchedEffect(Unit) {
         var last = 0L
@@ -263,6 +271,15 @@ fun CameraGameScreen(
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         )
 
+        if (engine.placed && showRollHint) {
+            Text(
+                "Now roll the ball across the surface",
+                color = Palette.Text, fontSize = 16.sp,
+                modifier = Modifier.align(Alignment.Center).padding(bottom = 90.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xCC12100C))
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
+            )
+        }
         if (!engine.placed) {
             Text(
                 "Tap the screen to place your ${set.title.lowercase()}",
@@ -317,6 +334,8 @@ private fun CalibrationPrompt(engine: CameraGameEngine, onContinue: () -> Unit) 
             Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Text("Step 1 of 2: show the app your ball", color = Palette.Amber, fontSize = 13.sp, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(4.dp))
             Text(message, color = Palette.Text, fontSize = 15.sp)
             Spacer(Modifier.height(10.dp))
             PrimaryButton(if (busy) "Reading the ball" else "Learn my ball", Modifier.width(240.dp)) {
@@ -333,7 +352,7 @@ private fun CalibrationPrompt(engine: CameraGameEngine, onContinue: () -> Unit) 
         }
         LaunchedEffect(engine.calibration) {
             when (val r = engine.calibration) {
-                is CalibrationResult.Ok -> { busy = false; message = "Ball learned. Tap Use this ball." }
+                is CalibrationResult.Ok -> { busy = false; message = "Ball learned. Tap Use this ball, then tap the screen to place the set." }
                 is CalibrationResult.Rejected -> {
                     busy = false
                     message = when (r.reason.name) {
