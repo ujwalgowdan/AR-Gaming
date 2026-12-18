@@ -215,6 +215,8 @@ private class ArenaRenderer(
 
     // meshes
     private var glassMesh: FloatArray = FloatArray(0)
+    private class Part(val mesh: FloatArray, val r: Float, val g: Float, val b: Float, val a: Float, val shine: Float)
+    private var parts: List<Part> = emptyList()
     private var ballMesh: FloatArray = FloatArray(0)
     private var shardMesh: FloatArray = FloatArray(0)
     private var vbo = 0
@@ -265,7 +267,7 @@ private class ArenaRenderer(
         fb.put(quad); fb.position(0)
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quad.size * 4, fb, GLES30.GL_STATIC_DRAW)
 
-        glassMesh = glassMesh()
+        parts = buildParts()
         ballMesh = MeshBuilder.sphere(1f, 12, 18)
         shardMesh = MeshBuilder.lathe(listOf(0.004f to 0f, 0.03f to 0.02f), 4)
         uploadMesh(glassMesh)
@@ -629,7 +631,9 @@ private class ArenaRenderer(
             }
             Matrix.multiplyMM(tmp, 0, anchorMatrix, 0, model, 0)
             Matrix.multiplyMM(mvp, 0, vp, 0, tmp, 0)
-            drawMesh(glassMesh, mvp, tmp, 0.82f, 0.90f, 0.96f, 0.55f, 0.9f)
+            for (part in parts) {
+                drawMesh(part.mesh, mvp, tmp, part.r, part.g, part.b, part.a, part.shine)
+            }
         }
     }
 
@@ -673,6 +677,51 @@ private class ArenaRenderer(
         fb.put(mesh); fb.position(0)
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, mesh.size * 4, fb, GLES30.GL_STATIC_DRAW)
         vboCount = mesh.size / 6
+    }
+
+    private fun buildParts(): List<Part> {
+        val r = set.targetRadius
+        val h = set.targetHeight
+        return when (set) {
+            GameSet.TUMBLERS -> listOf(
+                Part(
+                    MeshBuilder.lathe(
+                        listOf(
+                            0f to 0f, r * 0.96f to 0f, r to h * 0.06f, r * 1.06f to h * 0.92f,
+                            r * 1.02f to h, r * 0.88f to h, r * 0.88f to h * 0.10f, 0f to h * 0.10f
+                        ), 20
+                    ), 0.82f, 0.90f, 0.96f, 0.55f, 1f
+                )
+            )
+            GameSet.PINS -> listOf(
+                Part(
+                    MeshBuilder.lathe(
+                        listOf(
+                            0f to 0f, r * 0.95f to 0f, r * 1.0f to h * 0.10f, r * 0.72f to h * 0.30f,
+                            r * 0.40f to h * 0.55f, r * 0.34f to h * 0.70f, r * 0.42f to h * 0.86f,
+                            r * 0.40f to h, 0f to h
+                        ), 18, closeTop = true
+                    ), 0.95f, 0.96f, 0.97f, 1f, 0.6f
+                ),
+                Part(MeshBuilder.lathe(listOf(r * 0.36f to h * 0.60f, r * 0.35f to h * 0.65f), 18), 0.85f, 0.22f, 0.16f, 1f, 0.3f),
+                Part(MeshBuilder.lathe(listOf(r * 0.38f to h * 0.68f, r * 0.37f to h * 0.73f), 18), 0.85f, 0.22f, 0.16f, 1f, 0.3f)
+            )
+            GameSet.CANS -> listOf(
+                Part(MeshBuilder.lathe(listOf(0f to 0f, r to 0f, r to h, 0f to h), 20, closeTop = true), 0.80f, 0.84f, 0.88f, 1f, 0.85f),
+                Part(MeshBuilder.lathe(listOf(r * 1.02f to h * 0.28f, r * 1.02f to h * 0.62f), 20), 0.88f, 0.34f, 0.18f, 1f, 0.4f)
+            )
+            GameSet.BOTTLES -> listOf(
+                Part(
+                    MeshBuilder.lathe(
+                        listOf(
+                            0f to 0f, r * 0.95f to 0f, r to h * 0.06f, r to h * 0.55f,
+                            r * 0.55f to h * 0.72f, r * 0.34f to h * 0.80f, r * 0.32f to h,
+                            r * 0.20f to h, 0f to h
+                        ), 20, closeTop = true
+                    ), 0.36f, 0.62f, 0.42f, 0.62f, 1f
+                )
+            )
+        }
     }
 
     private fun glassMesh(): FloatArray {
