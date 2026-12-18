@@ -43,6 +43,9 @@ private enum class Screen { START, PICKER, CALIBRATE, ARENA, CAMERA, SAVED }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The AR view is a GLSurfaceView, whose surface sits behind the activity window.
+        // A transparent window and no opaque Compose background let the camera through.
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         setContent {
             ArGamingTheme {
                 var screen by remember { mutableStateOf(Screen.START) }
@@ -55,7 +58,7 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(BallColorModel.decode(ballPrefs.getString("model", null)))
                 }
                 var arenas by remember { mutableStateOf(store.load()) }
-                Box(Modifier.fillMaxSize().background(Palette.Ink)) {
+                Box(Modifier.fillMaxSize()) {
                     when (screen) {
                         Screen.START -> StartScreen(
                             onPlay = { screen = Screen.PICKER },
@@ -71,7 +74,8 @@ class MainActivity : ComponentActivity() {
                             set = set,
                             saved = ballModel,
                             onLearned = { m -> ballModel = m; screen = Screen.ARENA },
-                            onBack = { screen = Screen.PICKER }
+                            onBack = { screen = Screen.PICKER },
+                            onArSilent = { screen = Screen.CAMERA }
                         )
                         Screen.CAMERA -> com.argaming.app.camera.CameraGameScreen(
                             set = set,
@@ -89,7 +93,8 @@ class MainActivity : ComponentActivity() {
                             onRoundOver = { sc, rl ->
                                 store.save(set, sc, rl)
                                 arenas = store.load()
-                            }
+                            },
+                            onArSilent = { screen = Screen.CAMERA }
                         )
                         Screen.SAVED -> SavedTablesScreen(
                             arenas = arenas,
@@ -131,7 +136,8 @@ private fun ArenaScreen(
     set: GameSet,
     model: BallColorModel?,
     onExit: () -> Unit,
-    onRoundOver: (Int, Int) -> Unit
+    onRoundOver: (Int, Int) -> Unit,
+    onArSilent: () -> Unit
 ) {
     val context = LocalContext.current
     var granted by remember {
@@ -154,6 +160,12 @@ private fun ArenaScreen(
     val ar = rememberArAvailability()
     val arOk = ar == "SUPPORTED_INSTALLED"
     LaunchedEffect(ar) { if (arOk) view?.onResume() }
+    LaunchedEffect(arOk) {
+        if (arOk) {
+            kotlinx.coroutines.delay(3000)
+            if ((view?.framesDrawn ?: 0) == 0) onArSilent()
+        }
+    }
     DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {
@@ -239,7 +251,8 @@ private fun CalibrationScreen(
     set: GameSet,
     saved: BallColorModel?,
     onLearned: (BallColorModel) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onArSilent: () -> Unit
 ) {
     val context = LocalContext.current
     var granted by remember {
@@ -256,9 +269,19 @@ private fun CalibrationScreen(
     var learned by remember { mutableStateOf<BallColorModel?>(null) }
     var busy by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<ArArenaView?>(null) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(3000)
+        if ((view?.framesDrawn ?: 0) == 0) onArSilent()
+    }
     val ar = rememberArAvailability()
     val arOk = ar == "SUPPORTED_INSTALLED"
     LaunchedEffect(ar) { if (arOk) view?.onResume() }
+    LaunchedEffect(arOk) {
+        if (arOk) {
+            kotlinx.coroutines.delay(3000)
+            if ((view?.framesDrawn ?: 0) == 0) onArSilent()
+        }
+    }
     DisposableEffect(Unit) { onDispose { view?.close() } }
 
     Box(Modifier.fillMaxSize()) {

@@ -48,9 +48,11 @@ class ArArenaView(context: Context, private val set: GameSet) : GLSurfaceView(co
     private var installRequested = false
     private val renderer = ArenaRenderer(context, set,
         { hud -> post { onHud?.invoke(hud) } },
-        { sc, rl -> post { onRoundOver?.invoke(sc, rl) } })
+        { sc, rl -> post { onRoundOver?.invoke(sc, rl) } },
+        { framesDrawn++ })
 
     var onHud: ((ArenaHud) -> Unit)? = null
+    @Volatile var framesDrawn = 0
     var onRoundOver: ((score: Int, rolls: Int) -> Unit)? = null
 
     fun replayLastHit() = queueEvent { renderer.replayHit() }
@@ -121,7 +123,8 @@ private class ArenaRenderer(
     private val context: Context,
     private val set: GameSet,
     private val onHud: (ArenaHud) -> Unit,
-    private val onRoundOver: (Int, Int) -> Unit
+    private val onRoundOver: (Int, Int) -> Unit,
+    private val onFrameDrawn: () -> Unit
 ) : GLSurfaceView.Renderer {
 
     var session: Session? = null
@@ -591,6 +594,7 @@ private class ArenaRenderer(
         GLES30.glDisableVertexAttribArray(texLoc)
         GLES30.glDepthMask(true)
         bgDraws++
+        onFrameDrawn()
         glError = GLES30.glGetError()
     }
 
