@@ -103,11 +103,18 @@ fun CameraGameScreen(
     }
 
     val engine = remember(set) { CameraGameEngine(set).apply { model = savedModel } }
+    val stabilizer = remember { MotionStabilizer(context) }
+    DisposableEffect(Unit) {
+        stabilizer.start()
+        onDispose { stabilizer.stop() }
+    }
+    var viewSize by remember { mutableStateOf(Size.Zero) }
     val sound = remember { SoundPlayer(context) }
     DisposableEffect(Unit) { onDispose { sound.release() } }
 
     var started by remember { mutableStateOf(savedModel != null) }
     var showRollHint by remember { mutableStateOf(false) }
+    var diagOn by remember { mutableStateOf(false) }
     LaunchedEffect(engine.placed) {
         if (engine.placed) {
             showRollHint = true
@@ -123,6 +130,13 @@ fun CameraGameScreen(
                 val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).toFloat().coerceAtMost(0.05f)
                 last = now
                 engine.step(dt)
+                if (viewSize.width > 0f) {
+                    // roughly a 63 degree horizontal field of view on a phone main camera
+                    val pixelsPerRadian = viewSize.width / 1.10f
+                    engine.applyStabilisation(
+                        stabilizer.yawDegrees, stabilizer.pitchDegrees, pixelsPerRadian
+                    )
+                }
             }
         }
     }
@@ -196,16 +210,20 @@ fun CameraGameScreen(
 
         Box(
             Modifier.fillMaxSize().pointerInput(engine.placed) {
+                viewSize = Size(size.width.toFloat(), size.height.toFloat())
                 detectTapGestures { offset ->
                     if (!engine.placed) {
                         engine.place(offset.x, offset.y, size.width.toFloat(), size.height.toFloat())
+                        stabilizer.setReference()
                     }
                 }
             }
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 for (t in engine.targets) {
-                    if (!t.down) drawTarget(set, t)
+                    if (!t.down) {
+                        drawTarget(set, t.copy(x = t.x + engine.offsetX, y = t.y + engine.offsetY))
+                    }
                 }
                 if (engine.flash > 0f) {
                     drawCircle(
@@ -264,7 +282,16 @@ fun CameraGameScreen(
         }
 
         Text(
-            "Camera mode: no room tracking, so the set stays where you put it on screen.",
+            if (diagOn) {
+                "sensor=${if (stabilizer.available) 1 else 0} yaw=${stabilizer.yawDegrees.toInt()}" +
+                    " pitch=${stabilizer.pitchDegrees.toInt()} off=${engine.offsetX.toInt()}," +
+                    "${engine.offsetY.toInt()} ball=${if (engine.ballSeen) 1 else 0}" +
+                    " r=${engine.ballRadius.toInt()} mode=camera"
+            } else if (stabilizer.available) {
+                "Camera mode: the set is held by the phone's motion sensors, so it can drift a little when you move."
+            } else {
+                "Camera mode: no room tracking and no motion sensor, so the set stays fixed on screen."
+            },
             color = Color(0xCCBAA88E), fontSize = 11.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
                 .clip(RoundedCornerShape(8.dp)).background(Color(0x99000000))
@@ -280,6 +307,13 @@ fun CameraGameScreen(
                     .padding(horizontal = 18.dp, vertical = 10.dp)
             )
         }
+        Text(
+            if (diagOn) "x" else "i",
+            color = Color(0x66BAA88E), fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 28.dp)
+                .clip(RoundedCornerShape(6.dp)).background(Color(0x66000000))
+                .clickable { diagOn = !diagOn }.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
         if (!engine.placed) {
             Text(
                 "Tap the screen to place your ${set.title.lowercase()}",

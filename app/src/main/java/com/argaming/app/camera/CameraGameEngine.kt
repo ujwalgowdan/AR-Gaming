@@ -39,6 +39,10 @@ class CameraGameEngine(val set: GameSet) {
     private var lastHit: ScreenTarget? = null
     var model: BallColorModel? = null
 
+    /** screen-space shift applied to the whole set, from the motion sensors */
+    var offsetX by mutableStateOf(0f)
+    var offsetY by mutableStateOf(0f)
+
     private val thresholds = BallThresholds(
         minY = 55, maxY = 240, minU = 0, maxU = 132, minV = 138, maxV = 255,
         minRadiusPx = 4f, maxRadiusPx = 260f, minFill = 0.45f
@@ -62,6 +66,14 @@ class CameraGameEngine(val set: GameSet) {
         patch.clear(); ring.clear(); sampling = 25; samplingNow = true; calibration = null
     }
 
+    /** yaw and pitch in degrees, plus the pixels per radian for this view */
+    fun applyStabilisation(yawDeg: Float, pitchDeg: Float, pixelsPerRadian: Float) {
+        val yawRad = Math.toRadians(yawDeg.toDouble()).toFloat()
+        val pitchRad = Math.toRadians(pitchDeg.toDouble()).toFloat()
+        offsetX = -yawRad * pixelsPerRadian
+        offsetY = pitchRad * pixelsPerRadian
+    }
+
     fun place(cx: Float, cy: Float, viewW: Float, viewH: Float) {
         val spread = minOf(viewW, viewH) * 0.16f
         val layout = set.layout()
@@ -70,6 +82,8 @@ class CameraGameEngine(val set: GameSet) {
             ScreenTarget(cx + x * scale, cy - z * scale, minOf(viewW, viewH) * 0.035f)
         }
         placed = true
+        offsetX = 0f
+        offsetY = 0f
         roundOver = false
         score = 0
         rolls = 0
@@ -163,7 +177,7 @@ class CameraGameEngine(val set: GameSet) {
         if (!placed || roundOver) return
         var hitAny = false
         val updated = targets.map { t ->
-            if (!t.down && hypot(ballX - t.x, ballY - t.y) < ballRadius + t.radius * 1.4f) {
+            if (!t.down && hypot(ballX - (t.x + offsetX), ballY - (t.y + offsetY)) < ballRadius + t.radius * 1.4f) {
                 hitAny = true
                 lastHitX = t.x; lastHitY = t.y
                 lastHit = t
