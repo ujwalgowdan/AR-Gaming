@@ -25,6 +25,15 @@ data class ScreenShard(var x: Float, var y: Float, var vx: Float, var vy: Float,
  */
 class CameraGameEngine(val set: GameSet) {
 
+    companion object {
+        /**
+         * Assumed horizontal field of view of the phone's main camera, in radians.
+         * Used only to turn a turn of the phone into a shift of the set. If the set moves too
+         * much for a given turn, raise this; if too little, lower it.
+         */
+        const val HORIZONTAL_FOV_RAD = 1.10f
+    }
+
     var targets by mutableStateOf<List<ScreenTarget>>(emptyList())
     var shards by mutableStateOf<List<ScreenShard>>(emptyList())
     var ballX by mutableStateOf(0f)
@@ -36,6 +45,9 @@ class CameraGameEngine(val set: GameSet) {
     var placed by mutableStateOf(false)
     var roundOver by mutableStateOf(false)
     var flash by mutableStateOf(0f)
+    var popX by mutableStateOf(0f)
+    var popY by mutableStateOf(0f)
+    var popLife by mutableStateOf(0f)
     private var lastHit: ScreenTarget? = null
     var model: BallColorModel? = null
 
@@ -182,6 +194,8 @@ class CameraGameEngine(val set: GameSet) {
                 lastHitX = t.x; lastHitY = t.y
                 lastHit = t
                 flash = 1f
+                popX = t.x + offsetX; popY = t.y + offsetY - t.radius * 2f
+                popLife = 1f
                 score++
                 spawnShards(t)
                 t.copy(down = true, fall = 0f)
@@ -207,6 +221,10 @@ class CameraGameEngine(val set: GameSet) {
 
     fun step(dt: Float) {
         if (flash > 0f) flash = (flash - dt * 2.4f).coerceAtLeast(0f)
+        if (popLife > 0f) {
+            popLife = (popLife - dt * 1.1f).coerceAtLeast(0f)
+            popY -= dt * 60f
+        }
         if (shards.isNotEmpty()) {
             shards = shards.mapNotNull { s ->
                 val life = s.life - dt

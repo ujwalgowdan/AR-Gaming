@@ -115,6 +115,8 @@ fun CameraGameScreen(
     var started by remember { mutableStateOf(savedModel != null) }
     var showRollHint by remember { mutableStateOf(false) }
     var diagOn by remember { mutableStateOf(false) }
+    val store = remember { com.argaming.app.ArenaStore(context) }
+    var best by remember { mutableStateOf(store.best(set)) }
     LaunchedEffect(engine.placed) {
         if (engine.placed) {
             showRollHint = true
@@ -132,7 +134,7 @@ fun CameraGameScreen(
                 engine.step(dt)
                 if (viewSize.width > 0f) {
                     // roughly a 63 degree horizontal field of view on a phone main camera
-                    val pixelsPerRadian = viewSize.width / 1.10f
+                    val pixelsPerRadian = viewSize.width / CameraGameEngine.HORIZONTAL_FOV_RAD
                     engine.applyStabilisation(
                         stabilizer.yawDegrees, stabilizer.pitchDegrees, pixelsPerRadian
                     )
@@ -152,7 +154,11 @@ fun CameraGameScreen(
         if (engine.ballSeen) sound.startRoll() else sound.stopRoll(withImpact = false)
     }
     LaunchedEffect(engine.roundOver) {
-        if (engine.roundOver) onFinished(engine.score, engine.rolls)
+        if (engine.roundOver) {
+            store.recordBest(set, engine.score)
+            best = store.best(set)
+            onFinished(engine.score, engine.rolls)
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -241,7 +247,31 @@ fun CameraGameScreen(
                         lineTo(s.x + cos(s.rot + 4.2f) * r, s.y + sin(s.rot + 4.2f) * r)
                         close()
                     }
-                    drawPath(path, Color(0.85f, 0.94f, 1f, a))
+                    // a short trail behind the piece, so the burst reads as fast
+                    drawLine(
+                        Color(0.9f, 0.97f, 1f, a * 0.35f),
+                        Offset(s.x - s.vx * 0.03f, s.y - s.vy * 0.03f),
+                        Offset(s.x, s.y), strokeWidth = 3f
+                    )
+                    drawPath(
+                        path,
+                        Brush.linearGradient(
+                            listOf(
+                                Color(1f, 1f, 1f, a),
+                                Color(0.72f, 0.86f, 0.95f, a * 0.85f)
+                            ),
+                            start = Offset(s.x - r, s.y - r),
+                            end = Offset(s.x + r, s.y + r)
+                        )
+                    )
+                    drawPath(path, Color(1f, 1f, 1f, a * 0.9f), style = Stroke(width = 1.6f))
+                }
+                if (engine.popLife > 0f) {
+                    val a = engine.popLife.coerceIn(0f, 1f)
+                    drawCircle(
+                        Color(1f, 0.78f, 0.25f, a * 0.18f),
+                        radius = 34f + 26f * (1f - a), center = Offset(engine.popX, engine.popY)
+                    )
                 }
                 if (engine.ballSeen && engine.ballRadius > 2f) {
                     drawCircle(Color(0x55FFB020), engine.ballRadius * 1.9f, Offset(engine.ballX, engine.ballY))
@@ -260,7 +290,8 @@ fun CameraGameScreen(
                     .padding(horizontal = 16.dp, vertical = 7.dp)
             ) {
                 Text("SCORE", color = Palette.TextFaint, fontSize = 10.sp, letterSpacing = 1.5.sp)
-                Text("${engine.score} / ${set.count}", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("${engine.score}", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text("of ${set.count}", color = Palette.TextFaint, fontSize = 10.sp)
             }
             Spacer(Modifier.width(8.dp))
             Column(
@@ -335,9 +366,14 @@ fun CameraGameScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("ROUND OVER", color = Palette.Amber, fontSize = 12.sp, letterSpacing = 2.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(set.title, color = Palette.TextDim, fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("${engine.score} of ${set.count}", color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                Text("in ${engine.rolls} rolls", color = Palette.TextDim, fontSize = 14.sp)
+                Text("${engine.score} of ${set.count}", color = Palette.Text, fontSize = 44.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "in ${engine.rolls} rolls" + if (best > 0) "  ·  best $best" else "",
+                    color = Palette.TextDim, fontSize = 14.sp
+                )
                 Spacer(Modifier.height(16.dp))
                 PrimaryButton("Play again", Modifier.fillMaxWidth()) { engine.reset() }
                 Spacer(Modifier.height(8.dp))

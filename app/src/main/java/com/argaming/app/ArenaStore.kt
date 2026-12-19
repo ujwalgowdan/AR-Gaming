@@ -43,6 +43,17 @@ class ArenaStore(context: Context) {
         }.sortedByDescending { it.savedAt }
     }
 
+    /** best score so far for a set, for the round over card */
+    fun recordBest(set: GameSet, score: Int) {
+        if (score > best(set)) prefs.edit().putInt("best_${set.id}", score).apply()
+    }
+
+    fun best(set: GameSet): Int {
+        val stored = prefs.getInt("best_${set.id}", 0)
+        val fromHistory = load().filter { it.setId == set.id }.maxOfOrNull { it.score } ?: 0
+        return maxOf(stored, fromHistory)
+    }
+
     private fun nextLabel(): String = "Arena ${load().size + 1}"
 
     companion object { private const val KEY = "saved" }

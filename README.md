@@ -50,6 +50,15 @@ The APK lands in `app/build/outputs/apk/debug/app-debug.apk`. Or open the folder
 ball pixel to table position, the colour model and its rejection cases, the blob detector, the tracker states,
 and the procedural meshes.
 
+## Tuning
+
+`CameraGameEngine.HORIZONTAL_FOV_RAD` (1.10 radians, about 63 degrees) is the assumed horizontal field of
+view of the phone camera. It is used only to turn a rotation of the phone into a shift of the placed set. If
+the set moves too far for a given turn, raise it; if it barely moves, lower it.
+
+The ball colour model is learned per device at the calibration step and stored in the app's preferences, so a
+different ball needs no code change.
+
 ## Honest status
 
 The logic is unit tested. The camera, the AR session, the placement, the ball tracking on a real table and the
