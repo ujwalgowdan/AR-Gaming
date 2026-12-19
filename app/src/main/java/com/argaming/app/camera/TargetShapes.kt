@@ -77,32 +77,35 @@ private fun DrawScope.drawTumbler(cx: Float, baseY: Float, w: Float, h: Float) {
 }
 
 private fun DrawScope.drawPin(cx: Float, baseY: Float, w: Float, h: Float) {
+    // bowling pin: wide bulb, waist, small head. Cubic curves keep it from looking like a rocket.
     val path = Path().apply {
-        moveTo(cx - w * 0.46f, baseY)
-        cubicTo(cx - w * 0.62f, baseY - h * 0.26f, cx - w * 0.22f, baseY - h * 0.42f, cx - w * 0.18f, baseY - h * 0.60f)
-        lineTo(cx - w * 0.20f, baseY - h * 0.78f)
-        cubicTo(cx - w * 0.30f, baseY - h * 0.92f, cx + w * 0.30f, baseY - h * 0.92f, cx + w * 0.20f, baseY - h * 0.78f)
-        lineTo(cx + w * 0.18f, baseY - h * 0.60f)
-        cubicTo(cx + w * 0.22f, baseY - h * 0.42f, cx + w * 0.62f, baseY - h * 0.26f, cx + w * 0.46f, baseY)
+        moveTo(cx - w * 0.42f, baseY)
+        cubicTo(cx - w * 0.66f, baseY - h * 0.10f, cx - w * 0.52f, baseY - h * 0.30f, cx - w * 0.27f, baseY - h * 0.44f)
+        cubicTo(cx - w * 0.15f, baseY - h * 0.52f, cx - w * 0.13f, baseY - h * 0.62f, cx - w * 0.15f, baseY - h * 0.70f)
+        cubicTo(cx - w * 0.21f, baseY - h * 0.80f, cx - w * 0.19f, baseY - h * 0.90f, cx - w * 0.11f, baseY - h * 0.97f)
+        lineTo(cx + w * 0.11f, baseY - h * 0.97f)
+        cubicTo(cx + w * 0.19f, baseY - h * 0.90f, cx + w * 0.21f, baseY - h * 0.80f, cx + w * 0.15f, baseY - h * 0.70f)
+        cubicTo(cx + w * 0.13f, baseY - h * 0.62f, cx + w * 0.15f, baseY - h * 0.52f, cx + w * 0.27f, baseY - h * 0.44f)
+        cubicTo(cx + w * 0.52f, baseY - h * 0.30f, cx + w * 0.66f, baseY - h * 0.10f, cx + w * 0.42f, baseY)
         close()
     }
     drawPath(
         path,
         Brush.horizontalGradient(
-            listOf(Color(0xFFB9BFC6), Color(0xFFFDFEFF), Color(0xFFD6DCE2), Color(0xFF9AA2AB))
+            listOf(Color(0xFFA9B1B9), Color(0xFFFDFEFF), Color(0xFFE2E7EC), Color(0xFF98A1AA))
         )
     )
     // the two red neck bands every bowling pin has
-    for (band in listOf(0.64f, 0.71f)) {
+    for (band in listOf(0.63f, 0.70f)) {
         val y = baseY - h * band
         drawLine(
-            Color(0xFFD8392B), Offset(cx - w * 0.19f, y), Offset(cx + w * 0.19f, y),
-            strokeWidth = h * 0.022f
+            Color(0xFFD8392B), Offset(cx - w * 0.165f, y), Offset(cx + w * 0.165f, y),
+            strokeWidth = h * 0.024f
         )
     }
     drawLine(
-        Color(0x99FFFFFF), Offset(cx - w * 0.20f, baseY - h * 0.30f),
-        Offset(cx - w * 0.16f, baseY - h * 0.70f), strokeWidth = w * 0.05f
+        Color(0x88FFFFFF), Offset(cx - w * 0.22f, baseY - h * 0.34f),
+        Offset(cx - w * 0.16f, baseY - h * 0.68f), strokeWidth = w * 0.05f
     )
 }
 
@@ -124,8 +127,8 @@ private fun DrawScope.drawCan(cx: Float, baseY: Float, w: Float, h: Float) {
     // label band
     drawRect(
         color = Color(0xFFE0562F),
-        topLeft = Offset(cx - w * 0.5f, baseY - h * 0.72f),
-        size = Size(w, h * 0.34f)
+        topLeft = Offset(cx - w * 0.5f, baseY - h * 0.66f),
+        size = Size(w, h * 0.28f)
     )
     drawOval(
         color = Color(0xFFEDF2F6),

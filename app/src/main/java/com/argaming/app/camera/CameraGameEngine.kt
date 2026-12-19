@@ -48,6 +48,8 @@ class CameraGameEngine(val set: GameSet) {
     var popX by mutableStateOf(0f)
     var popY by mutableStateOf(0f)
     var popLife by mutableStateOf(0f)
+    /** true while the 0.5x replay is running, so shards move at half speed */
+    var slowMotion by mutableStateOf(false)
     private var lastHit: ScreenTarget? = null
     var model: BallColorModel? = null
 
@@ -115,6 +117,7 @@ class CameraGameEngine(val set: GameSet) {
         val t = lastHit ?: targets.firstOrNull { it.down } ?: return
         spawnShards(t)
         flash = 1f
+        slowMotion = true
     }
 
     /** Called for every analysis frame. */
@@ -220,6 +223,8 @@ class CameraGameEngine(val set: GameSet) {
     }
 
     fun step(dt: Float) {
+        val shardDt = if (slowMotion) dt * 0.5f else dt
+        if (slowMotion && shards.isEmpty()) slowMotion = false
         if (flash > 0f) flash = (flash - dt * 2.4f).coerceAtLeast(0f)
         if (popLife > 0f) {
             popLife = (popLife - dt * 1.1f).coerceAtLeast(0f)
@@ -227,11 +232,11 @@ class CameraGameEngine(val set: GameSet) {
         }
         if (shards.isNotEmpty()) {
             shards = shards.mapNotNull { s ->
-                val life = s.life - dt
+                val life = s.life - shardDt
                 if (life <= 0f) null
                 else s.copy(
-                    x = s.x + s.vx * dt, y = s.y + s.vy * dt + 260f * dt,
-                    vy = s.vy + 900f * dt, rot = s.rot + dt * 6f, life = life
+                    x = s.x + s.vx * shardDt, y = s.y + s.vy * shardDt + 260f * shardDt,
+                    vy = s.vy + 900f * shardDt, rot = s.rot + shardDt * 6f, life = life
                 )
             }
         }

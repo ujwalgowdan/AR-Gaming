@@ -240,31 +240,32 @@ fun CameraGameScreen(
                 }
                 for (s in engine.shards) {
                     val a = (s.life / 1.1f).coerceIn(0f, 1f)
-                    val r = 13f
+                    val speed = kotlin.math.hypot(s.vx, s.vy).coerceAtLeast(1f)
+                    val dx = s.vx / speed
+                    val dy = s.vy / speed
+                    val len = 15f
+                    val halfWidth = 5.5f
+                    val tipX = s.x + dx * len
+                    val tipY = s.y + dy * len
+                    val b1x = s.x - dx * len * 0.45f - dy * halfWidth
+                    val b1y = s.y - dy * len * 0.45f + dx * halfWidth
+                    val b2x = s.x - dx * len * 0.45f + dy * halfWidth
+                    val b2y = s.y - dy * len * 0.45f - dx * halfWidth
                     val path = Path().apply {
-                        moveTo(s.x + cos(s.rot) * r, s.y + sin(s.rot) * r)
-                        lineTo(s.x + cos(s.rot + 2.1f) * r, s.y + sin(s.rot + 2.1f) * r)
-                        lineTo(s.x + cos(s.rot + 4.2f) * r, s.y + sin(s.rot + 4.2f) * r)
-                        close()
+                        moveTo(tipX, tipY); lineTo(b1x, b1y); lineTo(b2x, b2y); close()
                     }
-                    // a short trail behind the piece, so the burst reads as fast
                     drawLine(
-                        Color(0.9f, 0.97f, 1f, a * 0.35f),
-                        Offset(s.x - s.vx * 0.03f, s.y - s.vy * 0.03f),
-                        Offset(s.x, s.y), strokeWidth = 3f
+                        Color(0.9f, 0.97f, 1f, a * 0.3f),
+                        Offset(s.x - dx * 26f, s.y - dy * 26f), Offset(s.x, s.y), strokeWidth = 2.5f
                     )
                     drawPath(
                         path,
                         Brush.linearGradient(
-                            listOf(
-                                Color(1f, 1f, 1f, a),
-                                Color(0.72f, 0.86f, 0.95f, a * 0.85f)
-                            ),
-                            start = Offset(s.x - r, s.y - r),
-                            end = Offset(s.x + r, s.y + r)
+                            listOf(Color(1f, 1f, 1f, a), Color(0.70f, 0.85f, 0.95f, a * 0.8f)),
+                            start = Offset(b1x, b1y), end = Offset(tipX, tipY)
                         )
                     )
-                    drawPath(path, Color(1f, 1f, 1f, a * 0.9f), style = Stroke(width = 1.6f))
+                    drawPath(path, Color(1f, 1f, 1f, a * 0.85f), style = Stroke(width = 1.2f))
                 }
                 if (engine.popLife > 0f) {
                     val a = engine.popLife.coerceIn(0f, 1f)
